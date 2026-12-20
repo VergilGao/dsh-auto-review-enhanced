@@ -1,0 +1,75 @@
+name: Publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  id-token: write
+
+# 仓库内所有发布共用一个组：不同 tag 也串行，且不取消正在进行的发布。
+# GitHub 对每个组只保留一个 pending；更晚排队的运行会替换更早的 pending，
+# 被替换的 tag 不会发布也不会自动重试，需要人工按单调守卫规则重跑。
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          registry-url: 'https://registry.npmjs.org'
+          # 发布作业带 OIDC 权限，不恢复可能被污染的 npm 缓存。
+          package-manager-cache: false
+
+      - name: Validate release tag
+        id: release
+        run: node scripts/check-release-tag.mjs "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
+      # Trusted Publishing 要求 npm >= 11.5.1；固定到已核对 OIDC 与 provenance 实现的版本。
+      - name: Install Trusted Publishing-capable npm CLI
+        run: npm install --global npm@11.21.3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, lint and test
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+      - name: Verify packed artifact
+        run: npm run pack:check -- --keep-dir "$RUNNER_TEMP/release"
+
+      # 读取 registry 上当前 dist-tag：只有首次发布或严格更新才放行，相等、回退、查询失败均失败关闭。
+      - name: Guard monotonic dist-tag advancement
+        id: dist_tag_guard
+        env:
+          DIST_TAG: ${{ steps.release.outputs.channel }}
+          PACKAGE_VERSION: ${{ steps.release.outputs.version }}
+        run: node scripts/check-dist-tag.mjs "$DIST_TAG" "$PACKAGE_VERSION"
+
+      - name: Publish verified tarball with Trusted Publishing
+        env:
+          DIST_TAG: ${{ steps.release.outputs.channel }}
+          PACKAGE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          tarball="$RUNNER_TEMP/release/vergilgao-dsh-auto-review-enhanced-${PACKAGE_VERSION}.tgz"
+          test -f "$tarball"
+          npm publish "$tarball" --tag "$DIST_TAG" --access public --provenance

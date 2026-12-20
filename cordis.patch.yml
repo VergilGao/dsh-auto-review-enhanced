@@ -1,0 +1,4 @@
+- insert:
+    - id: workspace-auto-review
+      name: '@vergilgao/dsh-auto-review-enhanced'
+      config: {}

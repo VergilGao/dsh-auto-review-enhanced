@@ -1,0 +1,13 @@
+# 生成物与依赖
+dist/
+node_modules/
+coverage/
+*.tsbuildinfo
+.eslintcache
+
+# 本地缓存与临时文件
+.npm-cache/
+.pack-check-*/
+*.log
+.DS_Store
+Thumbs.db
