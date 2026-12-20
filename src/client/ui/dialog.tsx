@@ -78,6 +78,8 @@ function canRestoreFocus(element: Element | null): element is HTMLElement {
 export interface DialogProps {
   readonly open: boolean
   readonly title: ReactNode
+  /** 标题行右侧的操作（例如关闭按钮）；存在时标题与操作包在 .war-modal-head 中。 */
+  readonly headerAction?: ReactNode | undefined
   readonly description?: ReactNode | undefined
   readonly children?: ReactNode | undefined
   readonly footer?: ReactNode | undefined
@@ -104,6 +106,7 @@ export interface DialogProps {
 export function Dialog({
   open,
   title,
+  headerAction,
   description,
   children,
   footer,
@@ -121,6 +124,8 @@ export function Dialog({
   const descriptionId = `${baseId}-description`
   const hasDescription =
     description !== undefined && description !== null && description !== false && description !== ''
+  const hasHeaderAction =
+    headerAction !== undefined && headerAction !== null && headerAction !== false
   const hasFooter = footer !== undefined && footer !== null && footer !== false
 
   useEffect(() => {
@@ -204,9 +209,18 @@ export function Dialog({
           tabIndex={-1}
           onKeyDown={handleKeyDown}
         >
-          <h2 id={titleId} className="war-modal-title">
-            {title}
-          </h2>
+          {hasHeaderAction ? (
+            <div className="war-modal-head">
+              <h2 id={titleId} className="war-modal-title">
+                {title}
+              </h2>
+              {headerAction}
+            </div>
+          ) : (
+            <h2 id={titleId} className="war-modal-title">
+              {title}
+            </h2>
+          )}
           {hasDescription ? (
             <p id={descriptionId} className="war-modal-desc">
               {description}

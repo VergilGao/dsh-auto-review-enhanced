@@ -461,17 +461,22 @@ describe('user-facing documentation', () => {
     )
   })
 
-  it('links localized detail documents and describes the always-available history control', () => {
+  it('links localized detail documents and describes preset-gated history surfaces', () => {
     expect(localeMeta('en').detail).toBe('docs/DETAIL.en.md')
     expect(localeMeta('zh').detail).toBe('docs/DETAIL.md')
-    expect(detail).toContain('历史投影可用时，权限控件右侧始终显示「审批历史」按钮（不要求当前选中本预设）')
-    expect(detailEnglish).toContain(
-      'the permission control always shows the Approval history button on its right; it does not require this preset to be selected',
+    expect(detail).toContain(
+      '仅当会话当前选中本插件预设时，权限控件右侧显示「审批历史」按钮，会话顶部显示「审批」视图；切换到其他权限预设后两者隐藏',
     )
+    expect(detailEnglish).toContain(
+      'Only while the session has this plugin preset selected, the permission control shows the Approval history button on its right and the conversation shows the Approvals view at the top; switching to another permission preset hides both',
+    )
+    expect(detail).not.toContain('不要求当前选中本预设')
+    expect(detailEnglish).not.toContain('does not require this preset to be selected')
     expect(readme).toContain('界面、插件元数据与详情页提供简体中文和英文')
     expect(readme).not.toContain('选中本预设后，权限按钮右侧出现')
     expect(readme).toContain(
-      '历史投影可用时，权限控件右侧始终提供「审批历史」入口，不要求当前选中本预设',
+      '仅当当前会话选择「自动审查（工作区）」时，权限控件右侧显示「审批历史」入口，会话顶部显示「审批」视图；切换到其他权限预设后两者隐藏',
     )
+    expect(readme).not.toContain('不要求当前选中本预设')
   })
 })

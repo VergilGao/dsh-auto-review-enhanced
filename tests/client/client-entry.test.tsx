@@ -16,6 +16,7 @@ import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   HISTORY_PROJECTION_KEY,
+  HISTORY_VIEW_ID,
   PACKAGE_NAME,
   PLUGIN_ROW_ID,
   PRESET_KEY,
@@ -35,6 +36,7 @@ interface LoadedPlugin {
 interface CapturedSlot {
   options: Record<string, unknown>
   component: ComponentType<Record<string, unknown>>
+  active: boolean
 }
 
 interface EffectRecord {
@@ -122,6 +124,7 @@ interface RenderHarness {
   readonly localeRegistrationOff: ReturnType<typeof vi.fn>
   readonly effects: EffectRecord[]
   slot(index: number): ComponentType<Record<string, unknown>>
+  slotByName(name: string): CapturedSlot | undefined
 }
 
 function createRenderHarness(): RenderHarness {
@@ -227,11 +230,15 @@ function createRenderHarness(): RenderHarness {
       }
     },
     register(options: Record<string, unknown>, component: unknown): () => void {
-      registered.push({
+      const captured: CapturedSlot = {
         options,
         component: component as ComponentType<Record<string, unknown>>,
+        active: true,
+      }
+      registered.push(captured)
+      return vi.fn(() => {
+        captured.active = false
       })
-      return vi.fn()
     },
   }
 
@@ -305,6 +312,9 @@ function createRenderHarness(): RenderHarness {
       const entry = registered[index]
       if (entry === undefined) throw new Error(`slot ${index} is not registered`)
       return entry.component
+    },
+    slotByName(name: string): CapturedSlot | undefined {
+      return registered.find((entry) => entry.active && entry.options.name === name)
     },
   }
 }
@@ -388,13 +398,13 @@ describe('client entry slot rendering', () => {
     expect(harness.generationOff).toHaveBeenCalled()
     expect(harness.localeSubscribeOff).toHaveBeenCalledTimes(1)
     expect(harness.themeSubscribeOff).toHaveBeenCalledTimes(1)
-    expect(harness.sessionOff.mock.calls.length).toBe(harness.sessionSubscribe.mock.calls.length)
-    expect(harness.sessionOff).toHaveBeenCalled()
     expect(harness.faceSubscribeOff.mock.calls.length).toBe(harness.faceSubscribe.mock.calls.length)
     expect(harness.faceSubscribeOff).toHaveBeenCalled()
 
     await dispose()
     await Promise.resolve()
+    expect(harness.sessionOff.mock.calls.length).toBe(harness.sessionSubscribe.mock.calls.length)
+    expect(harness.sessionOff).toHaveBeenCalled()
     expect(harness.localeRegistrationOff).toHaveBeenCalledTimes(1)
     expect(harness.catalogOff.mock.calls.length).toBeGreaterThanOrEqual(1)
     for (const effect of harness.effects) {
@@ -518,7 +528,20 @@ describe('client entry slot rendering', () => {
     const harness = createRenderHarness()
     const dispose = loadedPlugin.apply(harness.ctx)
     if (typeof dispose !== 'function') throw new Error('apply must return a disposer')
-    const ApprovalHistoryView = harness.slot(3)
+    const PermissionSlot = harness.slot(0)
+    const permissionView = render(
+      createElement(PermissionSlot, {
+        sessionId: 'session-1',
+        locked: false,
+        useProjection: permissionProjection,
+        useDocumentPortal: useTestDocumentPortal,
+      }),
+    )
+    await waitFor(() => {
+      expect(harness.slotByName('conversation.view')).toBeDefined()
+    })
+    const ApprovalHistoryView = harness.slotByName('conversation.view')!.component
+    permissionView.unmount()
 
     const view = render(
       createElement(ApprovalHistoryView, {
@@ -540,11 +563,52 @@ describe('client entry slot rendering', () => {
     view.unmount()
     expect(harness.faceSubscribeOff.mock.calls.length).toBe(harness.faceSubscribe.mock.calls.length)
     expect(harness.faceSubscribeOff).toHaveBeenCalled()
+    expect(harness.localeSubscribeOff).toHaveBeenCalledTimes(2)
+    expect(harness.themeSubscribeOff).toHaveBeenCalledTimes(2)
+    await dispose()
     expect(harness.sessionOff.mock.calls.length).toBe(harness.sessionSubscribe.mock.calls.length)
     expect(harness.sessionOff).toHaveBeenCalled()
-    expect(harness.localeSubscribeOff).toHaveBeenCalledTimes(1)
-    expect(harness.themeSubscribeOff).toHaveBeenCalledTimes(1)
-    await dispose()
     expect(harness.localeRegistrationOff).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the history button and registers the approvals tab only while this preset is selected', async () => {
+    const harness = createRenderHarness()
+    const dispose = loadedPlugin.apply(harness.ctx)
+    if (typeof dispose !== 'function') throw new Error('apply must return a disposer')
+    const PermissionSlot = harness.slot(0)
+    let projected: unknown = { currentValue: PRESET_KEY }
+    const useProjection = (key: string): unknown =>
+      key === 'permissions' ? projected : undefined
+    const props = {
+      sessionId: 'session-1',
+      locked: false,
+      useProjection,
+      useDocumentPortal: useTestDocumentPortal,
+    }
+    const view = render(createElement(PermissionSlot, props))
+    const show = async (currentValue: string | undefined): Promise<void> => {
+      projected =
+        currentValue === undefined ? { currentValue: null } : { currentValue }
+      view.rerender(createElement(PermissionSlot, props))
+      await waitFor(() => {
+        const button = document.querySelector('.war-history-trigger')
+        if (currentValue === PRESET_KEY) {
+          expect(button).not.toBeNull()
+          expect(harness.slotByName('conversation.view')?.options.id).toBe(HISTORY_VIEW_ID)
+        } else {
+          expect(button).toBeNull()
+          expect(harness.slotByName('conversation.view')).toBeUndefined()
+        }
+      })
+    }
+
+    await show(PRESET_KEY)
+    await show('workspace-write')
+    await show(PRESET_KEY)
+    await show('read-only')
+    await show(undefined)
+
+    view.unmount()
+    await dispose()
   })
 })

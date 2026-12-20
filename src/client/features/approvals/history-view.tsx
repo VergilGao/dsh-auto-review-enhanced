@@ -6,7 +6,6 @@ import {
   type FocusEvent as ReactFocusEvent,
   type ReactElement,
 } from 'react'
-import { DEFAULTS } from '../../../shared/settings.js'
 import type { HistoryRecord } from '../../../shared/history.js'
 import {
   filterHistoryRecords,
@@ -252,7 +251,6 @@ export function HistoryView(props: HistoryViewProps): ReactElement {
     body = (
       <div className="war-history-view-state war-history-empty" role="status">
         <strong>{t('history.emptyTitle')}</strong>
-        <span>{t('history.emptyDesc')}</span>
       </div>
     )
   } else {
@@ -341,11 +339,6 @@ export function HistoryView(props: HistoryViewProps): ReactElement {
     )
   }
 
-  const limit =
-    snapshot !== undefined && typeof snapshot.limit === 'number' && Number.isFinite(snapshot.limit)
-      ? snapshot.limit
-      : DEFAULTS.historyLimit
-
   let headerUsage: ReactElement | null = null
   if (sessionUsage.hasData) {
     headerUsage = (
@@ -383,7 +376,6 @@ export function HistoryView(props: HistoryViewProps): ReactElement {
         <header className="war-history-view-head">
           <div className="war-history-view-heading">
             <h2>{t('history.fullTitle')}</h2>
-            <p>{t('history.subtitle', { limit })}</p>
           </div>
           {headerUsage}
         </header>

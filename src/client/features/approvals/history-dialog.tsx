@@ -158,7 +158,6 @@ export function HistoryDialog(props: HistoryDialogProps): ReactElement | null {
         <p>
           <strong>{t('history.emptyTitle')}</strong>
         </p>
-        <p className="war-history-muted">{t('history.emptyDesc')}</p>
       </div>
     )
   } else {
@@ -187,6 +186,17 @@ export function HistoryDialog(props: HistoryDialogProps): ReactElement | null {
       <Dialog
         open={open}
         title={t('history.title')}
+        headerAction={
+          <button
+            ref={closeRef}
+            type="button"
+            className="war-icon-button"
+            aria-label={t('history.close')}
+            onClick={onClose}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+        }
         onClose={onClose}
         className="war-history-dialog"
         initialFocusRef={closeRef}
@@ -205,8 +215,8 @@ export function HistoryDialog(props: HistoryDialogProps): ReactElement | null {
           ) : undefined
         }
       >
-        <div className="war-history-dialog-toolbar">
-          {selected !== null ? (
+        {selected !== null ? (
+          <div className="war-history-dialog-toolbar">
             <button
               ref={backRef}
               type="button"
@@ -215,19 +225,8 @@ export function HistoryDialog(props: HistoryDialogProps): ReactElement | null {
             >
               {t('history.back')}
             </button>
-          ) : (
-            <span />
-          )}
-          <button
-            ref={closeRef}
-            type="button"
-            className="war-icon-button"
-            aria-label={t('history.close')}
-            onClick={onClose}
-          >
-            <span aria-hidden="true">×</span>
-          </button>
-        </div>
+          </div>
+        ) : null}
         <div className="war-history-dialog-body" ref={bodyRef}>
           {body}
         </div>

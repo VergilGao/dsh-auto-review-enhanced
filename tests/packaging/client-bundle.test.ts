@@ -6,7 +6,6 @@ import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import {
   CONFIG_KEY,
-  HISTORY_VIEW_ID,
   LOCALE_NAMESPACE,
   PACKAGE_NAME,
   PLUGIN_ROW_ID,
@@ -207,7 +206,7 @@ describe('built client bundle registration', () => {
 })
 
 describe('client composition entry', () => {
-  it('registers the four fixed slots with the shared locale namespace', () => {
+  it('registers the three fixed slots and keeps the approvals tab gated until the preset is selected', () => {
     const { loaded } = loadBuiltClient()
     const fake = createFakeCtx()
     const dispose = loaded.apply(fake.ctx)
@@ -217,9 +216,8 @@ describe('client composition entry', () => {
       'conversation.input.permission',
       'plugins.row.config',
       'settings.section',
-      'conversation.view',
     ])
-    expect(fake.registered).toHaveLength(4)
+    expect(fake.registered).toHaveLength(3)
     expect(fake.registered[0]?.options).toEqual({
       name: 'conversation.input.permission',
       priority: -1,
@@ -237,13 +235,9 @@ describe('client composition entry', () => {
       locale: LOCALE_NAMESPACE,
     })
     expect(fake.registered[2]?.options.label).toBeTypeOf('function')
-    expect(fake.registered[3]?.options).toMatchObject({
-      name: 'conversation.view',
-      id: HISTORY_VIEW_ID,
-      order: 20,
-      locale: LOCALE_NAMESPACE,
-    })
-    expect(fake.registered[3]?.options.label).toBeTypeOf('function')
+    expect(
+      fake.registered.some((entry) => entry.options.name === 'conversation.view'),
+    ).toBe(false)
     for (const entry of fake.registered) {
       expect(entry.component).toBeTypeOf('function')
     }
@@ -258,7 +252,7 @@ describe('client composition entry', () => {
     const fake = createFakeCtx()
     const firstDispose = loaded.apply(fake.ctx)
     if (typeof firstDispose !== 'function') throw new Error('apply must return a disposer')
-    expect(fake.registered).toHaveLength(4)
+    expect(fake.registered).toHaveLength(3)
 
     firstDispose()
     firstDispose()
@@ -275,7 +269,7 @@ describe('client composition entry', () => {
 
     const secondDispose = loaded.apply(fake.ctx)
     if (typeof secondDispose !== 'function') throw new Error('apply must return a disposer')
-    expect(fake.registered).toHaveLength(8)
+    expect(fake.registered).toHaveLength(6)
     expect(fake.localeRegistrations).toHaveLength(2)
     secondDispose()
     secondDispose()

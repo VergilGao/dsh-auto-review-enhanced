@@ -18,6 +18,7 @@ import {
   HISTORY_VIEW_ID,
   LOCALE_NAMESPACE,
   PLUGIN_ROW_ID,
+  PRESET_KEY,
 } from '../shared/identity.js'
 import { createConversationPort } from './adapters/dsh/conversation.js'
 import { createHistoryProjectionPort } from './adapters/dsh/history-projection.js'
@@ -129,6 +130,8 @@ interface SlotWiring {
   readonly locale: LocalePort
   readonly ui: UiPort
   readonly portalHosts: PortalHostRegistry
+  /** 当前会话的权限投影是否选择本插件预设；由权限 slot 同步到审批标签注册。 */
+  readonly setHistoryTabPresence: (sessionId: string, visible: boolean) => void
 }
 
 type ProjectionHook = (key: string) => unknown
@@ -181,6 +184,16 @@ function ProjectedPermissionSlot(props: ProjectedPermissionProps): ReactElement 
 
 function PermissionSlotView(props: PermissionViewProps): ReactElement {
   const { wiring } = props
+  const hideHistory = props.currentValue !== PRESET_KEY
+  useEffect(() => {
+    wiring.setHistoryTabPresence(props.sessionId, !hideHistory)
+  }, [wiring, props.sessionId, hideHistory])
+  useEffect(
+    () => () => {
+      wiring.setHistoryTabPresence(props.sessionId, false)
+    },
+    [wiring, props.sessionId],
+  )
   return (
     <ClientServicesProvider services={wiring.services}>
       <PermissionControl
@@ -191,13 +204,17 @@ function PermissionSlotView(props: PermissionViewProps): ReactElement {
         locale={wiring.locale}
         ui={wiring.ui}
         trailing={(state) => (
-          <ApprovalHistoryButton
-            disabled={state.disabled}
-            locale={wiring.locale}
-            historyProjection={wiring.historyProjection}
-            conversation={wiring.conversation}
-            ui={wiring.ui}
-          />
+          <>
+            {hideHistory ? null : (
+              <ApprovalHistoryButton
+                disabled={state.disabled}
+                locale={wiring.locale}
+                historyProjection={wiring.historyProjection}
+                conversation={wiring.conversation}
+                ui={wiring.ui}
+              />
+            )}
+          </>
         )}
       />
       <SlotPortalHost
@@ -393,6 +410,7 @@ function apply(ctx: unknown): () => void {
   const settingsForm = createSettingsFormPort(ctx)
   const historyProjection = createHistoryProjectionPort(ctx)
   const conversation = createConversationPort(ctx)
+  let syncHistoryTabPresence: (sessionId: string, visible: boolean) => void = () => {}
 
   const runtime = createClientRuntime(ctx, {
     services: {
@@ -444,6 +462,9 @@ function apply(ctx: unknown): () => void {
     locale: runtime.locale,
     ui: runtime.ui,
     portalHosts,
+    setHistoryTabPresence: (sessionId, visible) => {
+      syncHistoryTabPresence(sessionId, visible)
+    },
   }
   const slots = readSlots(ctx)
   if (slots !== undefined) {
@@ -455,8 +476,20 @@ function apply(ctx: unknown): () => void {
           slotName: string,
           options: Record<string, unknown>,
           component: unknown,
-        ): void => {
-          registered.push(slots.inject(slotName, () => slots.register(options, component)))
+        ): (() => void) => {
+          const injected = slots.inject(slotName, () => slots.register(options, component))
+          let released = false
+          const release = (): void => {
+            if (released) return
+            released = true
+            try {
+              injected()
+            } catch {
+              // 单个 slot 释放失败不阻断其余注册与订阅清理。
+            }
+          }
+          registered.push(release)
+          return release
         }
         try {
           mount(
@@ -488,22 +521,76 @@ function apply(ctx: unknown): () => void {
             },
             components.SettingsSection,
           )
-          mount(
-            'conversation.view',
-            {
-              name: 'conversation.view',
-              id: HISTORY_VIEW_ID,
-              order: 20,
-              label: () => runtime.locale.t('history.tabLabel'),
-              locale: LOCALE_NAMESPACE,
-            },
-            components.ApprovalHistoryView,
-          )
         } catch (error) {
           releaseAll(registered)
           throw error
         }
+
+        const selectedSessions = new Map<string, number>()
+        let stopHistoryView: (() => void) | undefined
+        const shouldShowHistoryView = (): boolean => {
+          let current: string | null = null
+          try {
+            current = conversation.getCurrentSessionId()
+          } catch {
+            current = null
+          }
+          return current !== null && (selectedSessions.get(current) ?? 0) > 0
+        }
+        const reconcileHistoryView = (): void => {
+          const show = shouldShowHistoryView()
+          if (show && stopHistoryView === undefined) {
+            try {
+              stopHistoryView = mount(
+                'conversation.view',
+                {
+                  name: 'conversation.view',
+                  id: HISTORY_VIEW_ID,
+                  order: 20,
+                  label: () => runtime.locale.t('history.tabLabel'),
+                  locale: LOCALE_NAMESPACE,
+                },
+                components.ApprovalHistoryView,
+              )
+            } catch {
+              stopHistoryView = undefined
+            }
+          } else if (!show && stopHistoryView !== undefined) {
+            const stop = stopHistoryView
+            stopHistoryView = undefined
+            stop()
+          }
+        }
+        syncHistoryTabPresence = (sessionId, visible) => {
+          if (typeof sessionId !== 'string' || sessionId.length === 0) return
+          if (visible) {
+            selectedSessions.set(sessionId, (selectedSessions.get(sessionId) ?? 0) + 1)
+          } else {
+            const remaining = (selectedSessions.get(sessionId) ?? 0) - 1
+            if (remaining > 0) selectedSessions.set(sessionId, remaining)
+            else selectedSessions.delete(sessionId)
+          }
+          reconcileHistoryView()
+        }
+        let stopConversation = (): void => {}
+        try {
+          stopConversation = conversation.subscribe(() => {
+            reconcileHistoryView()
+          })
+        } catch {
+          stopConversation = () => {}
+        }
+        reconcileHistoryView()
         return () => {
+          syncHistoryTabPresence = () => {}
+          try {
+            stopConversation()
+          } catch {
+            // 会话退订失败仍继续释放 slot。
+          }
+          const stop = stopHistoryView
+          stopHistoryView = undefined
+          stop?.()
           releaseAll(registered)
         }
       }, 'workspace-auto-review: slot registrations')

@@ -38,6 +38,8 @@ export const UI_STYLES = `
 .war-backdrop{position:fixed;inset:0;z-index:10002;display:flex;align-items:center;justify-content:center;padding:24px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2) 72%,transparent);backdrop-filter:blur(3px)}
 .war-modal{width:min(460px,100%);box-sizing:border-box;max-height:calc(100dvh - 48px);overflow:auto;padding:20px 22px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);box-shadow:0 20px 52px color-mix(in srgb,var(--dsw-alias-label-primary) 24%,transparent);font:inherit}
 .war-modal:focus{outline:none}
+.war-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+.war-modal-head .war-modal-title{margin:0;min-width:0}
 .war-modal-title{margin:0 0 10px;font-size:17px;line-height:25px;font-weight:600}
 .war-modal-desc{margin:0 0 18px;color:var(--dsw-alias-label-secondary);font-size:14px;line-height:22px;overflow-wrap:anywhere}
 .war-checkbox{display:flex;align-items:flex-start;gap:8px;margin-bottom:20px;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;cursor:pointer}

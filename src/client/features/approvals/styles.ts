@@ -13,12 +13,12 @@ export const APPROVALS_STYLES = `
 .war-history-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:10px;font-variant-numeric:tabular-nums}
 .war-history-dialog{width:min(720px,100%);display:flex;flex-direction:column;overflow:hidden;padding:18px 20px}
 .war-history-dialog:focus{outline:none}
-.war-history-dialog>.war-modal-title{flex:0 0 auto;margin-bottom:8px}
-.war-history-dialog-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;margin-bottom:6px;min-height:28px}
+.war-history-dialog .war-modal-head{flex:0 0 auto;margin-bottom:8px}
+.war-history-dialog .war-modal-head .war-modal-title{margin:0}
+.war-history-dialog-toolbar{display:flex;align-items:center;gap:12px;flex:0 0 auto;margin-bottom:6px;min-height:24px}
 .war-history-dialog-body{min-height:0;flex:1 1 auto;overflow:auto;padding:1px}
 .war-history-dialog .war-modal-actions{flex:0 0 auto;margin-top:14px}
 .war-history-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto}
-.war-history-subtitle{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
 .war-icon-button{flex:0 0 auto;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:20px;line-height:20px;cursor:pointer}
 .war-icon-button:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .war-icon-button:focus-visible,.war-history-link:focus-visible,.war-history-row-open:focus-visible,.war-history-filter:focus-visible,.war-history-search:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
@@ -61,7 +61,6 @@ export const APPROVALS_STYLES = `
 .war-history-view-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 18px;flex:0 0 auto;min-width:0}
 .war-history-view-heading{min-width:0}
 .war-history-view-head h2{margin:0 0 4px;font-size:18px;line-height:26px;font-weight:600}
-.war-history-view-head p{margin:0;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}
 .war-history-session-usage{flex:0 0 auto;align-self:center}
 .war-history-session-usage.is-unavailable{color:var(--dsw-alias-label-secondary);font-size:12px}
 .war-history-target-missing{margin:0;padding:8px 12px;border:1px dashed var(--dsw-alias-state-warn-primary);border-radius:8px;color:var(--dsw-alias-state-warn-primary);font-size:12px;line-height:18px;overflow-wrap:anywhere}

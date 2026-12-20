@@ -43,13 +43,11 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'history.viewFull': 'View full record',
   'history.jumpFailed': 'Could not switch to the Approvals tab.',
   'history.fullTitle': 'Auto review approvals',
-  'history.subtitle': 'This session · up to {limit} records · only approvals handled by auto review',
   'history.detailTitle': 'Approval details',
   'history.selectHint': 'Select an approval on the left to see its full details.',
   'history.notReady': 'Approval history is unavailable or still loading.',
   'history.unavailable': 'Approval history is unavailable. Check that local plugin storage is available.',
   'history.emptyTitle': 'No approval records yet',
-  'history.emptyDesc': 'Only calls that actually require approval are recorded.',
   'history.targetMissing': 'Target record {id} is not available yet.',
   'history.noMatch': 'No records match the current filter.',
   'history.clearFilters': 'Clear filters',
@@ -621,13 +619,13 @@ describe('HistoryView', () => {
       hp.set('session-a', snapshot([]))
     })
     expect(screen.getByText('No approval records yet')).toBeInTheDocument()
-    expect(screen.getByText(MESSAGES['history.emptyDesc']!)).toBeInTheDocument()
+    expect(screen.queryByText(/Only calls that actually require approval/)).toBeNull()
 
     act(() => {
       hp.set('session-a', snapshot([makeRecord()]))
     })
     expect(screen.getByText('Auto review approvals')).toBeInTheDocument()
-    expect(screen.getByText(/up to 256 records/)).toBeInTheDocument()
+    expect(screen.queryByText(/up to 256 records/)).toBeNull()
     expect(document.querySelectorAll('.war-history-row')).toHaveLength(1)
   })
 
@@ -1184,6 +1182,32 @@ describe('HistoryDialog', () => {
     expect(screen.queryByRole('dialog', { name: 'Approval history' })).toBeNull()
     expect(document.activeElement).toBe(opener)
     expect(hp.listenerCount()).toBe(0)
+  })
+
+  it('places the close button in the modal header at the top right and omits empty-state helper copy', () => {
+    const hp = makeHistoryProjection({ 'session-a': snapshot([]) })
+    const locale = createFakeLocale()
+    render(
+      <HistoryDialog
+        open
+        sessionId="session-a"
+        historyProjection={hp.port}
+        locale={locale}
+        onClose={() => {}}
+      />,
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Approval history' })
+    const title = within(dialog).getByRole('heading', { name: 'Approval history' })
+    const close = within(dialog).getByRole('button', { name: 'Close approval history' })
+    const header = title.parentElement
+
+    expect(dialog.firstElementChild).toBe(header)
+    expect(header).toHaveClass('war-modal-head')
+    expect(header?.firstElementChild).toBe(title)
+    expect(header?.lastElementChild).toBe(close)
+    expect(close.closest('.war-history-dialog-toolbar')).toBeNull()
+    expect(within(dialog).getByText('No approval records yet')).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Only calls that actually require approval/)).toBeNull()
   })
 
   it('closes only the usage popover on Escape or an inside click without opening the card or dialog', async () => {
