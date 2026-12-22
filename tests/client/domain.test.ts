@@ -1124,6 +1124,19 @@ describe('history status, decider, delegation, and failure labels', () => {
         'structured_output_not_called_after_retry',
         'history.failureDetail.structuredOutputNotCalledRetry',
       ],
+      ['structured_output_wrong_tool', 'history.failureDetail.structuredOutputWrongTool'],
+      [
+        'structured_output_wrong_tool_after_retry',
+        'history.failureDetail.structuredOutputWrongToolRetry',
+      ],
+      [
+        'structured_output_plain_text_not_json',
+        'history.failureDetail.structuredOutputPlainTextNotJson',
+      ],
+      [
+        'structured_output_plain_text_not_json_after_retry',
+        'history.failureDetail.structuredOutputPlainTextNotJsonRetry',
+      ],
       ['structured_output_mixed_calls', 'history.failureDetail.structuredOutputMixedCalls'],
       [
         'structured_output_mixed_calls_after_retry',
@@ -1161,7 +1174,7 @@ describe('history status, decider, delegation, and failure labels', () => {
       ['llm_stream_unavailable', 'history.failureDetail.llmStreamUnavailable'],
       ['tool_execution_unavailable', 'history.failureDetail.toolExecutionUnavailable'],
     ]
-    expect(known).toHaveLength(25)
+    expect(known).toHaveLength(29)
     for (const [detail, key] of known) expect(historyFailureDetailKey(detail)).toBe(key)
     expect(new Set(known.map(([, key]) => key)).size).toBe(known.length)
     for (const [, key] of known) expect(key.startsWith('history.failureDetail.')).toBe(true)

@@ -1,4 +1,13 @@
 import { validateSettings, type ReviewerRoute, type Settings } from '../../shared/settings.js'
+import {
+  REVIEW_DIAGNOSTICS_SCHEMA_VERSION,
+  type ReviewAttemptDiagnostic,
+  type ReviewAttemptFinish,
+  type ReviewAttemptPhase,
+  type ReviewDiagnostics,
+  type ReviewVerdictNormalization,
+  type ReviewVerdictSource,
+} from '../../shared/history.js'
 import { createUsageTracker, type UsageSummary } from '../../shared/usage.js'
 import { ReviewFailure } from '../errors.js'
 import type {
@@ -16,6 +25,13 @@ import type {
 import type { ReviewEvidence } from './evidence.js'
 import { selectReviewLanguage } from './language.js'
 import {
+  analyzeTextPayload,
+  normalizeVerdictPayload,
+  summarizeBlocks,
+  summarizeToolCalls,
+  type AnalyzedTextPayload,
+} from './payload.js'
+import {
   OUTPUT_SCHEMA,
   parseVerdict,
   renderReviewTask,
@@ -28,6 +44,8 @@ const STRUCTURED_OUTPUT = 'structured_output'
 
 type InvalidVerdictDetail =
   | 'structured_output_not_called'
+  | 'structured_output_wrong_tool'
+  | 'structured_output_plain_text_not_json'
   | 'structured_output_mixed_calls'
   | 'structured_output_invalid_json'
   | 'structured_output_schema_invalid'
@@ -38,13 +56,18 @@ interface InvalidVerdict {
 }
 
 const INVALID_VERDICT_PROBLEMS: Readonly<Record<InvalidVerdictDetail, string>> = {
-  structured_output_not_called: 'your previous response did not call structured_output',
+  structured_output_not_called:
+    'your previous response contained neither a structured_output call nor a final text response',
+  structured_output_wrong_tool:
+    'your previous response called another tool instead of structured_output',
+  structured_output_plain_text_not_json:
+    'your previous plain-text response was not one complete JSON object',
   structured_output_mixed_calls:
     'your previous response called structured_output together with other tools, but structured_output must be called alone',
   structured_output_invalid_json:
-    'the arguments you supplied to structured_output were not valid JSON',
+    'the arguments you supplied to structured_output were not one complete valid JSON value',
   structured_output_schema_invalid:
-    'the arguments supplied to structured_output did not satisfy the two-field verdict schema',
+    'the submitted JSON did not satisfy the two-field verdict schema',
 }
 
 function verdictCorrectionMessage(detail: InvalidVerdictDetail): string {
@@ -52,7 +75,7 @@ function verdictCorrectionMessage(detail: InvalidVerdictDetail): string {
   return [
     'Your previous response did not submit an acceptable final verdict.',
     `Problem: ${problem}.`,
-    'On this retry, call the structured_output tool exactly once, by itself, in your next response. Do not answer with plain text and do not call read, glob, grep, or any other tool in that response.',
+    'On this retry, prefer calling the structured_output tool exactly once, by itself, in your next response. Do not call read, glob, grep, or any other tool in that response. If tool calling is unavailable, reply with only one complete JSON object and no Markdown fence, explanation, or other text.',
     'Supply valid JSON with exactly two fields: {"decision":"allow","reason":"..."} or {"decision":"deny","reason":"..."}. The reason must be a non-empty string of at most 1000 characters, written in the configured reviewer language stated in the system instructions.',
     'This is a format correction only. Keep applying the same safety standards and do not change a sound decision merely to finish faster.',
   ].join('\n')
@@ -356,6 +379,32 @@ function isAbortError(error: unknown): boolean {
   )
 }
 
+function diagnosticFinish(response: ReviewerModelResponse): ReviewAttemptFinish {
+  let raw: unknown
+  try {
+    raw = response.finish
+  } catch {
+    return 'invalid'
+  }
+  if (raw === null || typeof raw !== 'object') return 'missing'
+  let kind: unknown
+  try {
+    kind = (raw as { kind?: unknown }).kind
+  } catch {
+    return 'invalid'
+  }
+  if (
+    kind === 'stop' ||
+    kind === 'tool-calls' ||
+    kind === 'max-tokens' ||
+    kind === 'aborted' ||
+    kind === 'error'
+  ) {
+    return kind
+  }
+  return 'invalid'
+}
+
 function providerFinishFailure(response: ReviewerModelResponse): ReviewFailure | undefined {
   const finish: unknown = response.finish
   if (finish === null || typeof finish !== 'object') {
@@ -409,6 +458,8 @@ export interface ReviewInput {
   settings: Settings
   signal?: AbortSignal
   onUsage?: (usage: UsageSummary | null) => void
+  /** 每次收到模型响应后回调当前有界诊断快照；只含脱敏结构，不含文本或参数。 */
+  onDiagnostics?: (diagnostics: ReviewDiagnostics) => void
   logger?: LoggerPort
 }
 
@@ -426,7 +477,15 @@ export interface ReviewInput {
  *   变成允许；只有通过严格两字段校验的 verdict 才返回。
  */
 export async function review(input: ReviewInput): Promise<Verdict> {
-  const { session, evidence, settings, signal: callerSignal, onUsage, logger } = input
+  const {
+    session,
+    evidence,
+    settings,
+    signal: callerSignal,
+    onUsage,
+    onDiagnostics,
+    logger,
+  } = input
   if (callerSignal?.aborted) {
     throw new ReviewFailure('CANCELLED', 'review was cancelled')
   }
@@ -448,6 +507,24 @@ export async function review(input: ReviewInput): Promise<Verdict> {
     onUsage === undefined
       ? createUsageTracker()
       : createUsageTracker({ onChange: onUsage })
+  const attempts: ReviewAttemptDiagnostic[] = []
+  const emitAttempt = (attempt: ReviewAttemptDiagnostic): void => {
+    attempts.push(attempt)
+    if (onDiagnostics === undefined) return
+    try {
+      onDiagnostics({
+        schemaVersion: REVIEW_DIAGNOSTICS_SCHEMA_VERSION,
+        attempts: attempts.map((entry) => ({
+          ...entry,
+          blocks: { ...entry.blocks },
+          toolCalls: entry.toolCalls.map((call) => ({ ...call })),
+          normalizations: [...entry.normalizations],
+        })),
+      })
+    } catch {
+      // 诊断是旁路观察，回调异常不得影响审查结论。
+    }
+  }
 
   try {
     throwIfAborted()
@@ -518,17 +595,75 @@ export async function review(input: ReviewInput): Promise<Verdict> {
       }
       throwIfAborted()
 
+      const requestNumber = attempts.length + 1
+      const phase: ReviewAttemptPhase = responseIsCorrection
+        ? 'format-correction'
+        : attempts.length === 0
+          ? 'initial'
+          : 'investigation'
       if (response === undefined || response === null || typeof response !== 'object') {
+        emitAttempt({
+          request: requestNumber,
+          phase,
+          finish: 'missing',
+          blocks: { text: 0, reasoning: 0, toolCalls: 0 },
+          textChars: 0,
+          reasoningChars: 0,
+          textShape: null,
+          toolCalls: [],
+          toolCallsOmitted: 0,
+          normalizations: [],
+          verdictSource: null,
+          outcome: 'invalid-response',
+          failureDetail: 'invalid_response',
+        })
         throw new ReviewFailure(
           'REVIEWER_FAILED',
           'reviewer model returned an invalid response',
           'invalid_response',
         )
       }
+      const responseFinish = diagnosticFinish(response)
       const finishFailure = providerFinishFailure(response)
-      if (finishFailure !== undefined) throw finishFailure
+      if (finishFailure !== undefined) {
+        const partialBlocks = normalizeBlocks(response.blocks) ?? []
+        const partial = summarizeBlocks(partialBlocks)
+        const partialCalls = summarizeToolCalls(toolCallsOf(partialBlocks))
+        const partialText = partial.hasText ? analyzeTextPayload(partial.text) : null
+        emitAttempt({
+          request: requestNumber,
+          phase,
+          finish: responseFinish,
+          blocks: partial.blocks,
+          textChars: partial.textChars,
+          reasoningChars: partial.reasoningChars,
+          textShape: partialText?.shape ?? null,
+          toolCalls: partialCalls.toolCalls,
+          toolCallsOmitted: partialCalls.toolCallsOmitted,
+          normalizations: [],
+          verdictSource: null,
+          outcome: 'provider-finish-error',
+          failureDetail: finishFailure.detail ?? null,
+        })
+        throw finishFailure
+      }
       const blocks = normalizeBlocks(response.blocks)
       if (blocks === undefined) {
+        emitAttempt({
+          request: requestNumber,
+          phase,
+          finish: responseFinish,
+          blocks: { text: 0, reasoning: 0, toolCalls: 0 },
+          textChars: 0,
+          reasoningChars: 0,
+          textShape: null,
+          toolCalls: [],
+          toolCallsOmitted: 0,
+          normalizations: [],
+          verdictSource: null,
+          outcome: 'invalid-response',
+          failureDetail: 'invalid_response',
+        })
         throw new ReviewFailure(
           'REVIEWER_FAILED',
           'reviewer model returned an invalid response',
@@ -536,9 +671,28 @@ export async function review(input: ReviewInput): Promise<Verdict> {
         )
       }
 
+      const summary = summarizeBlocks(blocks)
       const calls = toolCallsOf(blocks)
+      const callSummary = summarizeToolCalls(calls)
+      const textAnalysis: AnalyzedTextPayload | null = summary.hasText
+        ? analyzeTextPayload(summary.text)
+        : null
       const verdictCall = calls.find((call) => call.name === STRUCTURED_OUTPUT)
       let invalid: InvalidVerdict | undefined
+      let accepted: Verdict | undefined
+      let verdictSource: ReviewVerdictSource | null = null
+      let normalizations: ReviewVerdictNormalization[] = []
+      const baseAttempt = {
+        request: requestNumber,
+        phase,
+        finish: responseFinish,
+        blocks: summary.blocks,
+        textChars: summary.textChars,
+        reasoningChars: summary.reasoningChars,
+        textShape: textAnalysis?.shape ?? null,
+        toolCalls: callSummary.toolCalls,
+        toolCallsOmitted: callSummary.toolCallsOmitted,
+      }
       if (verdictCall !== undefined) {
         if (calls.length !== 1) {
           // structured_output 混入任何其他调用时整轮不执行，必须先纠正为单独提交。
@@ -547,9 +701,11 @@ export async function review(input: ReviewInput): Promise<Verdict> {
             message: 'reviewer must submit structured_output alone',
           }
         } else {
+          const normalized = normalizeVerdictPayload(verdictCall.arguments)
+          normalizations = normalized.normalizations
           let parsed: unknown
           try {
-            parsed = JSON.parse(verdictCall.arguments)
+            parsed = JSON.parse(normalized.text)
           } catch {
             invalid = {
               detail: 'structured_output_invalid_json',
@@ -558,7 +714,8 @@ export async function review(input: ReviewInput): Promise<Verdict> {
           }
           if (invalid === undefined) {
             try {
-              return parseVerdict(parsed)
+              accepted = parseVerdict(parsed)
+              verdictSource = 'tool-call'
             } catch (error) {
               if (error instanceof ReviewFailure && error.code === 'INVALID_VERDICT') {
                 invalid = { detail: 'structured_output_schema_invalid', message: error.message }
@@ -568,14 +725,64 @@ export async function review(input: ReviewInput): Promise<Verdict> {
             }
           }
         }
-      } else if (calls.length === 0 || responseIsCorrection) {
+      } else if (calls.length === 0) {
+        if (textAnalysis !== null) {
+          normalizations = textAnalysis.normalizations
+          let parsed: unknown
+          let parsedOk = true
+          try {
+            parsed = JSON.parse(textAnalysis.text)
+          } catch {
+            parsedOk = false
+            invalid = {
+              detail: 'structured_output_plain_text_not_json',
+              message: 'reviewer plain-text verdict was not one complete valid JSON value',
+            }
+          }
+          if (parsedOk && invalid === undefined) {
+            try {
+              accepted = parseVerdict(parsed)
+              verdictSource = 'plain-text'
+            } catch (error) {
+              if (error instanceof ReviewFailure && error.code === 'INVALID_VERDICT') {
+                invalid = { detail: 'structured_output_schema_invalid', message: error.message }
+              } else {
+                throw error
+              }
+            }
+          }
+        } else {
+          invalid = {
+            detail: 'structured_output_not_called',
+            message: 'reviewer did not submit a structured verdict',
+          }
+        }
+      } else if (responseIsCorrection) {
         invalid = {
-          detail: 'structured_output_not_called',
-          message: 'reviewer did not submit a structured verdict',
+          detail: 'structured_output_wrong_tool',
+          message: 'reviewer called another tool instead of structured_output during correction',
         }
       }
 
+      if (accepted !== undefined) {
+        emitAttempt({
+          ...baseAttempt,
+          normalizations,
+          verdictSource,
+          outcome: 'accepted',
+          failureDetail: null,
+        })
+        return accepted
+      }
+
       if (invalid !== undefined) {
+        emitAttempt({
+          ...baseAttempt,
+          normalizations,
+          verdictSource: null,
+          outcome: 'invalid-verdict',
+          failureDetail: invalid.detail,
+        })
         if (!responseIsCorrection) {
           responseIsCorrection = true
           // 格式纠正只允许一次且不占调查轮次；重放上一轮助手块（包括非法回复）
@@ -592,6 +799,13 @@ export async function review(input: ReviewInput): Promise<Verdict> {
         throw new ReviewFailure('INVALID_VERDICT', invalid.message, `${invalid.detail}_after_retry`)
       }
 
+      emitAttempt({
+        ...baseAttempt,
+        normalizations,
+        verdictSource: null,
+        outcome: 'investigation',
+        failureDetail: null,
+      })
       // 到这里必定是无 structured_output 的工具调查回复（且不是纠正请求）。
       const allowedCalls: ReviewerToolCall[] = []
       const toolResponses = new Map<

@@ -155,6 +155,13 @@ const FAILURE_DETAIL_KEYS: Readonly<Record<string, string>> = Object.freeze({
   structured_output_not_called: 'history.failureDetail.structuredOutputNotCalled',
   structured_output_not_called_after_retry:
     'history.failureDetail.structuredOutputNotCalledRetry',
+  structured_output_wrong_tool: 'history.failureDetail.structuredOutputWrongTool',
+  structured_output_wrong_tool_after_retry:
+    'history.failureDetail.structuredOutputWrongToolRetry',
+  structured_output_plain_text_not_json:
+    'history.failureDetail.structuredOutputPlainTextNotJson',
+  structured_output_plain_text_not_json_after_retry:
+    'history.failureDetail.structuredOutputPlainTextNotJsonRetry',
   structured_output_mixed_calls: 'history.failureDetail.structuredOutputMixedCalls',
   structured_output_mixed_calls_after_retry:
     'history.failureDetail.structuredOutputMixedCallsRetry',

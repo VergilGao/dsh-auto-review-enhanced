@@ -645,6 +645,60 @@ describe('approval gate allow path', () => {
     expect(record.createdAt).toBe(500_000)
   })
 
+  it('persists sanitized reviewer diagnostics reported before a terminal allow', async () => {
+    const diagnostics = {
+      schemaVersion: 1,
+      attempts: [
+        {
+          request: 1,
+          phase: 'format-correction',
+          finish: 'stop',
+          blocks: { text: 1, reasoning: 0, toolCalls: 0 },
+          textChars: 66,
+          reasoningChars: 0,
+          textShape: 'json-fenced',
+          toolCalls: [],
+          toolCallsOmitted: 0,
+          normalizations: ['strip-json-fence'],
+          verdictSource: 'plain-text',
+          outcome: 'accepted',
+          failureDetail: null,
+          rawModelText: 'SECRET-MODEL-TEXT',
+        },
+      ],
+    } as unknown as NonNullable<HistoryRecord['diagnostics']>
+    const harness = setupHarness({
+      onReview: async (input) => {
+        input.onDiagnostics?.(diagnostics)
+        return { decision: 'allow', reason: 'Authorized by the latest user message.' }
+      },
+    })
+
+    expect(await harness.gate.handle(createInvocation().invocation)).toBe('allowed-once')
+    const record = harness.history!.saved.at(-1)!
+    expect(record.diagnostics).toEqual({
+      schemaVersion: 1,
+      attempts: [
+        {
+          request: 1,
+          phase: 'format-correction',
+          finish: 'stop',
+          blocks: { text: 1, reasoning: 0, toolCalls: 0 },
+          textChars: 66,
+          reasoningChars: 0,
+          textShape: 'json-fenced',
+          toolCalls: [],
+          toolCallsOmitted: 0,
+          normalizations: ['strip-json-fence'],
+          verdictSource: 'plain-text',
+          outcome: 'accepted',
+          failureDetail: null,
+        },
+      ],
+    })
+    expect(JSON.stringify(record)).not.toContain('SECRET-MODEL-TEXT')
+  })
+
   it('records the effective follow-mode agent route in the model snapshot', async () => {
     const settings = makeSettings({
       reviewerRouteMode: 'follow',

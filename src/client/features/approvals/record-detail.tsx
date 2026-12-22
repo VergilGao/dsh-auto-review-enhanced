@@ -516,6 +516,18 @@ export function RecordDetail(props: RecordDetailProps): ReactElement {
           <p className="war-history-muted">{t('history.field.noArguments')}</p>
         )}
       </section>
+      {record.diagnostics !== undefined &&
+      record.diagnostics !== null &&
+      record.diagnostics.attempts.length > 0 ? (
+        <details className="war-history-diagnostics" data-war-diagnostics="">
+          <summary>
+            {t('history.diagnostics.summary', { count: record.diagnostics.attempts.length })}
+          </summary>
+          <pre className="war-history-code war-history-diagnostics-data" tabIndex={0}>
+            {JSON.stringify(record.diagnostics, null, 2)}
+          </pre>
+        </details>
+      ) : null}
       <p className="war-history-record-id">
         {t('history.field.recordId')} · {record.id}
       </p>

@@ -19,6 +19,7 @@ import {
   type Verdict,
 } from '../../src/core/review/protocol'
 import { review } from '../../src/core/review/reviewer'
+import type { ReviewDiagnostics } from '../../src/shared/history'
 import {
   DEFAULTS,
   validateSettings,
@@ -193,6 +194,7 @@ interface ReviewOptions {
   settings?: Settings
   signal?: AbortSignal
   onUsage?: (usage: UsageSummary | null) => void
+  onDiagnostics?: (diagnostics: ReviewDiagnostics) => void
   logger?: LoggerPort
 }
 
@@ -203,6 +205,7 @@ function runReview(session: ReviewerSessionPort, options: ReviewOptions = {}): P
     settings: options.settings ?? settings(),
     ...(options.signal === undefined ? {} : { signal: options.signal }),
     ...(options.onUsage === undefined ? {} : { onUsage: options.onUsage }),
+    ...(options.onDiagnostics === undefined ? {} : { onDiagnostics: options.onDiagnostics }),
     ...(options.logger === undefined ? {} : { logger: options.logger }),
   })
 }
@@ -284,7 +287,7 @@ describe('review verdict protocol', () => {
     expect(second.messages[1]).toEqual({ role: 'assistant', content: invalidBlocks })
     const correctionText = textOfBlocks(second.messages[2]?.content ?? []).join('\n')
     expect(correctionText).toContain('structured_output')
-    expect(correctionText).toContain('not valid JSON')
+    expect(correctionText).toContain('not one complete valid JSON value')
   })
 
   it('fails with INVALID_VERDICT after one failed schema correction', async () => {
@@ -312,11 +315,168 @@ describe('review verdict protocol', () => {
       finish: { kind: 'stop' },
     })
     const fake = createSession({ responses: [prose(), prose()] })
-    const failure = await expectReviewFailure(runReview(fake.session))
+    const diagnostics: ReviewDiagnostics[] = []
+    const failure = await expectReviewFailure(
+      runReview(fake.session, {
+        onDiagnostics: (value) => {
+          diagnostics.push(value)
+        },
+      }),
+    )
     expect(failure.code).toBe('INVALID_VERDICT')
-    expect(failure.detail).toBe('structured_output_not_called_after_retry')
+    expect(failure.detail).toBe('structured_output_plain_text_not_json_after_retry')
     expect(fake.requests).toHaveLength(2)
     expect(fake.executeCalls).toHaveLength(0)
+    expect(diagnostics.at(-1)?.attempts).toHaveLength(2)
+    expect(diagnostics.at(-1)?.attempts).toMatchObject([
+      {
+        request: 1,
+        phase: 'initial',
+        finish: 'stop',
+        outcome: 'invalid-verdict',
+        verdictSource: null,
+        textShape: 'prose',
+        failureDetail: 'structured_output_plain_text_not_json',
+        blocks: { text: 1, reasoning: 0, toolCalls: 0 },
+        toolCalls: [],
+      },
+      {
+        request: 2,
+        phase: 'format-correction',
+        finish: 'stop',
+        outcome: 'invalid-verdict',
+        verdictSource: null,
+        textShape: 'prose',
+        failureDetail: 'structured_output_plain_text_not_json',
+      },
+    ])
+    expect(JSON.stringify(diagnostics)).not.toContain('I think this should be allowed')
+  })
+
+  it.each([
+    ['plain JSON', JSON.stringify({ decision: 'allow', reason: 'SENSITIVE-REASON-MARKER' }), 'json-object', []],
+    [
+      'fenced JSON',
+      `\`\`\`json\n${JSON.stringify({ decision: 'deny', reason: 'SENSITIVE-REASON-MARKER' })}\n\`\`\``,
+      'json-fenced',
+      ['strip-json-fence'],
+    ],
+    [
+      'double-encoded JSON',
+      JSON.stringify(JSON.stringify({ decision: 'allow', reason: 'SENSITIVE-REASON-MARKER' })),
+      'json-double-encoded',
+      ['decode-json-string'],
+    ],
+  ] as const)(
+    'accepts a strict whole-response %s without spending a correction request',
+    async (label, text, textShape, normalizations) => {
+      const fake = createSession({
+        responses: [
+          {
+            blocks: [
+              { type: 'reasoning', text: 'private chain of thought' },
+              { type: 'text', text },
+            ],
+            finish: { kind: 'stop' },
+          },
+        ],
+      })
+      const diagnostics: ReviewDiagnostics[] = []
+      const verdict = await runReview(fake.session, {
+        onDiagnostics: (value) => {
+          diagnostics.push(value)
+        },
+      })
+
+      expect(verdict, label).toEqual({
+        decision: label === 'fenced JSON' ? 'deny' : 'allow',
+        reason: 'SENSITIVE-REASON-MARKER',
+      })
+      expect(fake.requests, label).toHaveLength(1)
+      expect(fake.executeCalls, label).toHaveLength(0)
+      const attempt = diagnostics.at(-1)?.attempts[0]
+      expect(attempt, label).toMatchObject({
+        request: 1,
+        phase: 'initial',
+        outcome: 'accepted',
+        verdictSource: 'plain-text',
+        textShape,
+        normalizations,
+        failureDetail: null,
+        blocks: { text: 1, reasoning: 1, toolCalls: 0 },
+      })
+      expect(attempt?.textChars, label).toBe(text.length)
+      expect(attempt?.reasoningChars, label).toBe('private chain of thought'.length)
+      const rendered = JSON.stringify(diagnostics)
+      expect(rendered, label).not.toContain('SENSITIVE-REASON-MARKER')
+      expect(rendered, label).not.toContain('private chain of thought')
+    },
+  )
+
+  it('rejects prose wrapping a JSON object, schema-invalid JSON text, and mixed tool/text replies', async () => {
+    const wrapped = `Here is the verdict: ${JSON.stringify({ decision: 'allow', reason: 'x' })}`
+    const wrappedFake = createSession({
+      responses: [
+        { blocks: [{ type: 'text', text: wrapped }], finish: { kind: 'stop' } },
+        {
+          blocks: [
+            {
+              type: 'text',
+              text: JSON.stringify({ decision: 'allow', reason: 'x', extra: true }),
+            },
+          ],
+          finish: { kind: 'stop' },
+        },
+      ],
+    })
+    const wrappedFailure = await expectReviewFailure(runReview(wrappedFake.session))
+    expect(wrappedFailure.detail).toBe('structured_output_schema_invalid_after_retry')
+    expect(wrappedFake.executeCalls).toHaveLength(0)
+
+    const mixed = createSession({
+      tools: [READ_TOOL],
+      responses: [
+        {
+          blocks: [
+            { type: 'text', text: JSON.stringify({ decision: 'allow', reason: 'x' }) },
+            toolCallBlock('read-1', 'read', { path: 'a.txt' }),
+          ],
+          finish: { kind: 'tool-calls' },
+        },
+        verdictResponse('allow', 'allowed'),
+      ],
+    })
+    expect(await runReview(mixed.session)).toEqual({ decision: 'allow', reason: 'allowed' })
+    expect(mixed.executeCalls).toHaveLength(1)
+  })
+
+  it('normalizes one fenced tool argument and records the applied step without raw arguments', async () => {
+    const args = JSON.stringify({ decision: 'allow', reason: 'SENSITIVE-ARGUMENT-REASON' })
+    const diagnostics: ReviewDiagnostics[] = []
+    const fake = createSession({
+      responses: [
+        toolResponse([
+          toolCallBlock('verdict-call', 'structured_output', `\`\`\`json\n${args}\n\`\`\``),
+        ]),
+      ],
+    })
+    await expect(
+      runReview(fake.session, {
+        onDiagnostics: (value) => {
+          diagnostics.push(value)
+        },
+      }),
+    ).resolves.toEqual({ decision: 'allow', reason: 'SENSITIVE-ARGUMENT-REASON' })
+    const attempt = diagnostics.at(-1)?.attempts[0]
+    expect(attempt).toMatchObject({
+      outcome: 'accepted',
+      verdictSource: 'tool-call',
+      normalizations: ['strip-json-fence'],
+    })
+    expect(attempt?.toolCalls[0]?.name).toBe('structured_output')
+    expect(attempt?.toolCalls[0]?.argsChars).toBe(args.length + '```json\n\n```'.length)
+    expect(attempt?.toolCalls[0]?.argsFingerprint).toMatch(/^[0-9a-f]{16}$/)
+    expect(JSON.stringify(diagnostics)).not.toContain('SENSITIVE-ARGUMENT-REASON')
   })
 
   it('corrects a mixed structured_output reply without executing any tool', async () => {
@@ -677,7 +837,7 @@ describe('review investigation budget', () => {
       content: [{ type: 'text', text: 'I forgot structured_output.' }],
     })
     expect(textOfBlocks(correction.messages[4]?.content ?? []).join('\n')).toContain(
-      'did not call structured_output',
+      'previous plain-text response was not one complete JSON object',
     )
 
     expect(observed).toHaveLength(3)
@@ -706,7 +866,7 @@ describe('review investigation budget', () => {
     })
     const failure = await expectReviewFailure(runReview(fake.session))
     expect(failure.code).toBe('INVALID_VERDICT')
-    expect(failure.detail).toBe('structured_output_not_called_after_retry')
+    expect(failure.detail).toBe('structured_output_wrong_tool_after_retry')
     expect(fake.executeCalls).toHaveLength(0)
     expect(fake.requests).toHaveLength(2)
     expect(requestTools(fake.requests[1] as ReviewerModelRequest)).toEqual([

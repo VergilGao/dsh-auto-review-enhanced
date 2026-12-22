@@ -772,3 +772,96 @@ describe('history ledger helpers', () => {
     expect(() => assertHistoryTransition('reviewing', 'unknown' as HistoryStatus)).toThrow(TypeError)
   })
 })
+
+describe('history review diagnostics', () => {
+  const diagnostics = {
+    schemaVersion: 1,
+    attempts: [
+      {
+        request: 1,
+        phase: 'initial',
+        finish: 'stop',
+        blocks: { text: 1, reasoning: 1, toolCalls: 0 },
+        textChars: 78,
+        reasoningChars: 24,
+        textShape: 'json-fenced',
+        toolCalls: [
+          {
+            name: 'structured_output',
+            argsChars: 42,
+            argsFingerprint: '0123456789abcdef',
+            rawArguments: 'SECRET-RAW-TOOL-ARGUMENTS',
+          },
+        ],
+        toolCallsOmitted: 2,
+        normalizations: ['strip-json-fence', 'unknown-step'],
+        verdictSource: 'plain-text',
+        outcome: 'accepted',
+        failureDetail: null,
+        rawModelText: 'SECRET-RAW-MODEL-REPLY',
+        rawReasoning: 'SECRET-RAW-REASONING',
+      },
+    ],
+  }
+
+  it('copies only bounded contract fields and keeps diagnostics immutable', () => {
+    const record = updateHistoryRecord(makeRecord('diag', 1000), {
+      diagnostics,
+    } as unknown as HistoryRecordPatch)
+
+    expect(record.diagnostics).toEqual({
+      schemaVersion: 1,
+      attempts: [
+        {
+          request: 1,
+          phase: 'initial',
+          finish: 'stop',
+          blocks: { text: 1, reasoning: 1, toolCalls: 0 },
+          textChars: 78,
+          reasoningChars: 24,
+          textShape: 'json-fenced',
+          toolCalls: [
+            {
+              name: 'structured_output',
+              argsChars: 42,
+              argsFingerprint: '0123456789abcdef',
+            },
+          ],
+          toolCallsOmitted: 2,
+          normalizations: ['strip-json-fence'],
+          verdictSource: 'plain-text',
+          outcome: 'accepted',
+          failureDetail: null,
+        },
+      ],
+    })
+    expect(JSON.stringify(record.diagnostics)).not.toContain('SECRET')
+    expect(record.diagnostics).not.toBe(diagnostics)
+    expect(record.diagnostics?.attempts).not.toBe(diagnostics.attempts)
+    expect(record.diagnostics?.attempts[0]?.toolCalls).not.toBe(
+      diagnostics.attempts[0]?.toolCalls,
+    )
+  })
+
+  it('preserves diagnostics across later patches, clears on null, and omits malformed data', () => {
+    const record = updateHistoryRecord(makeRecord('diag-retain', 1000), {
+      diagnostics,
+    } as unknown as HistoryRecordPatch)
+    const later = updateHistoryRecord(record, {
+      status: 'settled',
+      outcome: 'allowed-once',
+      decidedBy: 'reviewer',
+    })
+    expect(later.diagnostics).toEqual(record.diagnostics)
+    expect(later.diagnostics).not.toBe(record.diagnostics)
+
+    const cleared = updateHistoryRecord(record, { diagnostics: null })
+    expect(cleared.diagnostics).toBeNull()
+
+    const malformed = updateHistoryRecord(makeRecord('diag-bad', 1000), {
+      diagnostics: { schemaVersion: 99, attempts: [{ raw: 'SECRET' }] },
+    } as unknown as HistoryRecordPatch)
+    expect(malformed.diagnostics).toBeUndefined()
+    expect(JSON.stringify(malformed)).not.toContain('SECRET')
+  })
+})

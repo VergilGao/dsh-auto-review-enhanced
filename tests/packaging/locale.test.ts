@@ -159,7 +159,7 @@ describe('locale resources', () => {
     expect(shipped.filter((key) => !used.has(key))).toEqual([])
     expect([...used].filter((key) => !Object.hasOwn(messages.en, key))).toEqual([])
     expect([...used].filter((key) => !Object.hasOwn(messages.zh, key))).toEqual([])
-    expect(shipped.filter((key) => key.startsWith('history.failureDetail.'))).toHaveLength(26)
+    expect(shipped.filter((key) => key.startsWith('history.failureDetail.'))).toHaveLength(30)
   })
 
   it('keeps settings copy free of (n)/(m), internal config names and protocol field names', () => {

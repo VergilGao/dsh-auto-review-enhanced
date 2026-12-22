@@ -522,6 +522,9 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
           onUsage: (usage) => {
             remember({ usage })
           },
+          onDiagnostics: (diagnostics) => {
+            remember({ diagnostics })
+          },
           ...(logger === undefined ? {} : { logger }),
         })
       } catch (error) {

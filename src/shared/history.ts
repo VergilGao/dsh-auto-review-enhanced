@@ -77,6 +77,90 @@ export interface HistoryTimes {
   finishedAt?: number
 }
 
+export const REVIEW_DIAGNOSTICS_SCHEMA_VERSION = 1 as const
+
+export const REVIEW_ATTEMPT_PHASES = Object.freeze([
+  'initial',
+  'investigation',
+  'format-correction',
+] as const)
+export type ReviewAttemptPhase = (typeof REVIEW_ATTEMPT_PHASES)[number]
+
+export const REVIEW_ATTEMPT_FINISHES = Object.freeze([
+  'stop',
+  'tool-calls',
+  'max-tokens',
+  'aborted',
+  'error',
+  'invalid',
+  'missing',
+] as const)
+export type ReviewAttemptFinish = (typeof REVIEW_ATTEMPT_FINISHES)[number]
+
+export const REVIEW_ATTEMPT_OUTCOMES = Object.freeze([
+  'accepted',
+  'investigation',
+  'invalid-verdict',
+  'provider-finish-error',
+  'invalid-response',
+] as const)
+export type ReviewAttemptOutcome = (typeof REVIEW_ATTEMPT_OUTCOMES)[number]
+
+export const REVIEW_TEXT_SHAPES = Object.freeze([
+  'empty',
+  'json-object',
+  'json-fenced',
+  'json-double-encoded',
+  'json-other',
+  'json-malformed',
+  'prose',
+] as const)
+export type ReviewTextShape = (typeof REVIEW_TEXT_SHAPES)[number]
+
+export const REVIEW_VERDICT_NORMALIZATIONS = Object.freeze([
+  'strip-bom',
+  'trim',
+  'strip-json-fence',
+  'decode-json-string',
+] as const)
+export type ReviewVerdictNormalization = (typeof REVIEW_VERDICT_NORMALIZATIONS)[number]
+
+export type ReviewVerdictSource = 'tool-call' | 'plain-text'
+
+/** 单次模型工具调用的脱敏摘要；原始参数只存在于瞬时审查内存中。 */
+export interface ReviewAttemptToolCall {
+  name: string
+  argsChars: number
+  /** 非安全用途的 64 位 FNV-1a 稳定指纹，用于比较原始参数是否相同。 */
+  argsFingerprint: string
+}
+
+/** 单次模型响应的协议诊断；不保存文本、推理、参数或模型原始回复。 */
+export interface ReviewAttemptDiagnostic {
+  request: number
+  phase: ReviewAttemptPhase
+  finish: ReviewAttemptFinish
+  blocks: {
+    text: number
+    reasoning: number
+    toolCalls: number
+  }
+  textChars: number
+  reasoningChars: number
+  textShape: ReviewTextShape | null
+  toolCalls: ReviewAttemptToolCall[]
+  toolCallsOmitted: number
+  normalizations: ReviewVerdictNormalization[]
+  verdictSource: ReviewVerdictSource | null
+  outcome: ReviewAttemptOutcome
+  failureDetail: string | null
+}
+
+export interface ReviewDiagnostics {
+  schemaVersion: typeof REVIEW_DIAGNOSTICS_SCHEMA_VERSION
+  attempts: ReviewAttemptDiagnostic[]
+}
+
 /** 字段顺序固定，与安全边界和历史视图契约一致。 */
 export interface HistoryRecord {
   schemaVersion: typeof HISTORY_SCHEMA_VERSION
@@ -100,6 +184,7 @@ export interface HistoryRecord {
   evidence: HistoryEvidence | null
   usage: UsageSummary | null
   times: HistoryTimes
+  diagnostics?: ReviewDiagnostics | null
 }
 
 export interface HistorySnapshot {
@@ -146,6 +231,7 @@ export interface HistoryRecordPatch {
   evidence?: HistoryEvidence | null | undefined
   usage?: UsageSummary | null | undefined
   times?: HistoryTimesPatch | undefined
+  diagnostics?: ReviewDiagnostics | null | undefined
 }
 
 /** historyModel 只需要实际生效的三个路由字段。 */
@@ -346,6 +432,124 @@ function copyUsage(value: UsageSummary | null): UsageSummary | null {
   return summary
 }
 
+function oneOf<T extends string>(values: readonly T[], value: unknown): value is T {
+  return typeof value === 'string' && (values as readonly string[]).includes(value)
+}
+
+function diagnosticLabel(value: unknown, maxChars: number): string {
+  if (typeof value !== 'string') return ''
+  return value.replace(/[\u0000-\u001f\u007f]/gu, '?').slice(0, maxChars)
+}
+
+function copyToolCallDiagnostics(value: unknown): ReviewAttemptToolCall[] {
+  if (!Array.isArray(value)) return []
+  const calls: ReviewAttemptToolCall[] = []
+  for (const entry of value.slice(0, 16)) {
+    if (!isRecord(entry)) continue
+    const name = entry.name
+    const argsChars = entry.argsChars
+    const argsFingerprint = entry.argsFingerprint
+    if (
+      typeof name !== 'string' ||
+      !isCount(argsChars) ||
+      typeof argsFingerprint !== 'string' ||
+      !/^[0-9a-f]{16}$/u.test(argsFingerprint)
+    ) {
+      continue
+    }
+    calls.push({
+      name: diagnosticLabel(name, 64),
+      argsChars,
+      argsFingerprint,
+    })
+  }
+  return calls
+}
+
+function copyNormalizations(value: unknown): ReviewVerdictNormalization[] {
+  if (!Array.isArray(value)) return []
+  const result: ReviewVerdictNormalization[] = []
+  for (const entry of value.slice(0, 8)) {
+    if (!oneOf(REVIEW_VERDICT_NORMALIZATIONS, entry) || result.includes(entry)) continue
+    result.push(entry)
+  }
+  return result
+}
+
+function copyAttemptDiagnostic(value: unknown): ReviewAttemptDiagnostic | undefined {
+  if (!isRecord(value) || !Array.isArray(value.toolCalls)) return undefined
+  const request = value.request
+  const phase = value.phase
+  const finish = value.finish
+  const blocks = value.blocks
+  const textChars = value.textChars
+  const reasoningChars = value.reasoningChars
+  const textShape = value.textShape
+  const omitted = value.toolCallsOmitted
+  const verdictSource = value.verdictSource
+  const outcome = value.outcome
+  const failureDetail = value.failureDetail
+  if (
+    !isCount(request) ||
+    request < 1 ||
+    !oneOf(REVIEW_ATTEMPT_PHASES, phase) ||
+    !oneOf(REVIEW_ATTEMPT_FINISHES, finish) ||
+    !isRecord(blocks) ||
+    !isCount(blocks.text) ||
+    !isCount(blocks.reasoning) ||
+    !isCount(blocks.toolCalls) ||
+    !isCount(textChars) ||
+    !isCount(reasoningChars) ||
+    !isCount(omitted) ||
+    !(textShape === null || oneOf(REVIEW_TEXT_SHAPES, textShape)) ||
+    !(verdictSource === null || verdictSource === 'tool-call' || verdictSource === 'plain-text') ||
+    !oneOf(REVIEW_ATTEMPT_OUTCOMES, outcome) ||
+    !(
+      failureDetail === null ||
+      (typeof failureDetail === 'string' && /^[a-z][a-z0-9_]{0,79}$/u.test(failureDetail))
+    )
+  ) {
+    return undefined
+  }
+  return {
+    request,
+    phase,
+    finish,
+    blocks: {
+      text: blocks.text,
+      reasoning: blocks.reasoning,
+      toolCalls: blocks.toolCalls,
+    },
+    textChars,
+    reasoningChars,
+    textShape,
+    toolCalls: copyToolCallDiagnostics(value.toolCalls),
+    toolCallsOmitted: omitted,
+    normalizations: copyNormalizations(value.normalizations),
+    verdictSource,
+    outcome,
+    failureDetail,
+  }
+}
+
+/** 只复制脱敏诊断契约字段；原始回复/参数等额外键不会进入历史。 */
+function copyReviewDiagnostics(value: unknown): ReviewDiagnostics | null | undefined {
+  if (value === null) return null
+  if (
+    !isRecord(value) ||
+    value.schemaVersion !== REVIEW_DIAGNOSTICS_SCHEMA_VERSION ||
+    !Array.isArray(value.attempts)
+  ) {
+    return undefined
+  }
+  const attempts: ReviewAttemptDiagnostic[] = []
+  for (const entry of value.attempts.slice(0, 64)) {
+    const attempt = copyAttemptDiagnostic(entry)
+    if (attempt !== undefined) attempts.push(attempt)
+  }
+  return { schemaVersion: REVIEW_DIAGNOSTICS_SCHEMA_VERSION, attempts }
+}
+
 function finiteOr(value: unknown, fallback: number | undefined): number | undefined {
   return isFiniteNumber(value) ? value : fallback
 }
@@ -401,7 +605,7 @@ export function updateHistoryRecord(
         : isHistoryDecider(source.decidedBy)
           ? source.decidedBy
           : null
-  return {
+  const updated: HistoryRecord = {
     schemaVersion: record.schemaVersion,
     id: record.id,
     sessionId: record.sessionId,
@@ -426,6 +630,14 @@ export function updateHistoryRecord(
     usage: source.usage === undefined ? record.usage : copyUsage(source.usage),
     times: mergeTimes(record.times, source.times),
   }
+  if (source.diagnostics !== undefined) {
+    const diagnostics = copyReviewDiagnostics(source.diagnostics)
+    if (diagnostics !== undefined) updated.diagnostics = diagnostics
+  } else if (record.diagnostics !== undefined) {
+    const diagnostics = copyReviewDiagnostics(record.diagnostics)
+    if (diagnostics !== undefined) updated.diagnostics = diagnostics
+  }
+  return updated
 }
 
 /** 路由快照只取实际生效的 provider/model/reasoningEffort。 */

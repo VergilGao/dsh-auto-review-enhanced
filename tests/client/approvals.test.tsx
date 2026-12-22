@@ -134,6 +134,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'history.sessionUsage.label': 'Total approval review usage in this session',
   'history.sessionUsage.coverage': 'Reported for {reported}/{requests} reviewer model requests; missing usage is not counted.',
   'history.sessionUsage.unavailable': 'No reviewer token usage yet',
+  'history.diagnostics.summary': 'Show review diagnostics ({count} model requests)',
   'history.evidenceLine': 'Review input: latest {users} user messages, latest {tools} tool-call summaries, pending arguments {chars} chars.',
   'history.evidenceTruncated': 'Some history was truncated; pending arguments are complete.',
   'history.evidenceComplete': 'No history was truncated; pending arguments are complete.',
@@ -1525,6 +1526,65 @@ describe('UsagePill and record cards', () => {
 })
 
 describe('RecordDetail', () => {
+  it('shows safe protocol diagnostics in full details without raw model text', () => {
+    const locale = createFakeLocale()
+    const record = makeRecord({
+      id: 'diag-record',
+      status: 'delegated',
+      outcome: null,
+      decidedBy: null,
+      failureCode: 'INVALID_VERDICT',
+      failureDetail: 'structured_output_plain_text_not_json_after_retry',
+      diagnostics: {
+        schemaVersion: 1,
+        attempts: [
+          {
+            request: 1,
+            phase: 'initial',
+            finish: 'stop',
+            blocks: { text: 1, reasoning: 0, toolCalls: 0 },
+            textChars: 42,
+            reasoningChars: 0,
+            textShape: 'prose',
+            toolCalls: [],
+            toolCallsOmitted: 0,
+            normalizations: [],
+            verdictSource: null,
+            outcome: 'invalid-verdict',
+            failureDetail: 'structured_output_plain_text_not_json',
+          },
+          {
+            request: 2,
+            phase: 'format-correction',
+            finish: 'stop',
+            blocks: { text: 1, reasoning: 0, toolCalls: 0 },
+            textChars: 38,
+            reasoningChars: 0,
+            textShape: 'json-fenced',
+            toolCalls: [],
+            toolCallsOmitted: 0,
+            normalizations: ['strip-json-fence'],
+            verdictSource: null,
+            outcome: 'invalid-verdict',
+            failureDetail: 'structured_output_schema_invalid',
+          },
+        ],
+      },
+    })
+    const { container } = render(<RecordDetail record={record} locale={locale} />)
+    const details = container.querySelector<HTMLDetailsElement>('details.war-history-diagnostics')
+    expect(details).not.toBeNull()
+    expect(details?.open).toBe(false)
+    expect(details?.querySelector('summary')).toHaveTextContent(
+      'Show review diagnostics (2 model requests)',
+    )
+    const printed = details?.querySelector('pre.war-history-diagnostics-data')?.textContent ?? ''
+    expect(JSON.parse(printed)).toEqual(record.diagnostics)
+    expect(printed).toContain('json-fenced')
+    expect(printed).toContain('strip-json-fence')
+    expect(printed).not.toContain('Only calls that actually require approval')
+  })
+
   it('renders every recorded fact, full safe arguments, usage rounds and timeline', async () => {
     const user = userEvent.setup()
     const locale = createFakeLocale()

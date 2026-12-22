@@ -62,6 +62,15 @@ function verdictStream(decision: 'allow' | 'deny', reason: string, usage?: unkno
   return () => verdictChunks(decision, reason, usage)
 }
 
+function plainTextStream(text: string): StreamItem {
+  return async function* () {
+    yield { type: 'block-start', index: 0, blockType: 'text' }
+    yield { type: 'text-delta', index: 0, text }
+    yield { type: 'block-end', index: 0, block: { type: 'text', text } }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  }
+}
+
 function deferredVerdict(decision: 'allow' | 'deny', reason: string) {
   const gate = deferred()
   const item: StreamItem = async function* () {
@@ -604,12 +613,65 @@ describe('host approval boundary and feedback', () => {
     expect(firstRecord.config).toMatchObject({ failurePolicy: 'ask-human', recentUserMessages: 6 })
     expect(firstRecord.config).not.toHaveProperty('historyLimit')
     expect(firstRecord.arguments).toContain('npm test')
+    expect(firstRecord.diagnostics).toMatchObject({
+      schemaVersion: 1,
+      attempts: [
+        {
+          request: 1,
+          phase: 'initial',
+          finish: 'stop',
+          outcome: 'accepted',
+          verdictSource: 'tool-call',
+          normalizations: [],
+          failureDetail: null,
+          blocks: { text: 0, reasoning: 0, toolCalls: 1 },
+        },
+      ],
+    })
+    expect(firstRecord.diagnostics?.attempts[0]?.toolCalls[0]).toMatchObject({
+      name: 'structured_output',
+      argsFingerprint: expect.stringMatching(/^[0-9a-f]{16}$/),
+    })
+    expect(JSON.stringify(firstRecord.diagnostics)).not.toContain('The test command is safe.')
 
     harness.streams.push(verdictStream('allow', 'The second call is safe too.'))
     const second = await requestApproval(harness, { callId: 'call-2' }, vi.fn(async () => 'rejected' as const))
     expect(second.outcome).toBe('allowed-once')
     expect(harness.llmCalls).toHaveLength(2)
     expect(recordsFor(harness)).toHaveLength(2)
+  })
+
+  it('accepts one complete fenced JSON plain-text verdict on the first request and records diagnostics', async () => {
+    const harness = track(createHarness())
+    await controllerOf(harness).ready
+    const verdict = { decision: 'allow', reason: 'Tests only; no destructive effect.' }
+    harness.streams.push(plainTextStream(`\`\`\`json\n${JSON.stringify(verdict)}\n\`\`\``))
+
+    const outcome = await requestApproval(harness, { callId: 'call-1' })
+
+    expect(outcome.outcome).toBe('allowed-once')
+    expect(outcome.next).not.toHaveBeenCalled()
+    expect(harness.llmCalls).toHaveLength(1)
+    const record = lastRecord(harness)
+    expect(record.verdict).toEqual(verdict)
+    expect(record.outcome).toBe('allowed-once')
+    expect(record.decidedBy).toBe('reviewer')
+    expect(record.diagnostics).toMatchObject({
+      schemaVersion: 1,
+      attempts: [
+        {
+          request: 1,
+          phase: 'initial',
+          finish: 'stop',
+          outcome: 'accepted',
+          verdictSource: 'plain-text',
+          textShape: 'json-fenced',
+          normalizations: ['strip-json-fence'],
+          failureDetail: null,
+        },
+      ],
+    })
+    expect(JSON.stringify(record.diagnostics)).not.toContain(verdict.reason)
   })
 
   it('records reviewer denials and prepends the notice once to block and accept results while preserving native content', async () => {

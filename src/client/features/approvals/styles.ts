@@ -148,6 +148,10 @@ export const APPROVALS_STYLES = `
 .war-history-round-value{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
 .war-history-round-sep{color:var(--dsw-alias-separator-primary)}
 .war-history-record-id{margin:0;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:17px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
+.war-history-diagnostics{min-width:0;margin-top:2px}
+.war-history-diagnostics>summary{cursor:pointer;color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:600;line-height:19px}
+.war-history-diagnostics>summary:hover{color:var(--dsw-alias-label-primary)}
+.war-history-diagnostics-data{max-height:360px;margin-top:6px}
 @media (max-width:820px){
   .war-history-view{padding:14px 14px calc(var(--dsh-composer-height, 152px) + 12px)}
   .war-history-workspace{grid-template-columns:minmax(0,1fr)}
