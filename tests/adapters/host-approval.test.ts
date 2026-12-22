@@ -330,26 +330,54 @@ describe('createApprovalInvocation', () => {
 })
 
 describe('automatic denial notice', () => {
-  it('creates a text block that identifies an automatic denial, includes the reason and separates the native error', () => {
-    const notice = createAutoDenyNotice('The command would delete the repository.')
-    expect(notice.type).toBe('text')
-    expect(notice.text).toContain('Automatic review denied this call')
-    expect(notice.text).toContain('not a human rejection')
-    expect(notice.text).toContain('Review reason: The command would delete the repository.')
-    expect(notice.text).toContain('Native tool error follows')
-    expect(notice.text.indexOf('Native tool error follows')).toBeGreaterThan(
-      notice.text.indexOf('The command would delete the repository.'),
+  it('creates distinct text blocks for direct human, reviewer automatic, and human-reviewed reviewer denials', () => {
+    const reviewerAuto = createAutoDenyNotice({
+      kind: 'reviewer-auto',
+      reason: 'The command would delete the repository.',
+    })
+    expect(reviewerAuto.type).toBe('text')
+    expect(reviewerAuto.text).toContain('reviewer model automatically denied this call')
+    expect(reviewerAuto.text).toContain('no human reviewed the denial')
+    expect(reviewerAuto.text).toContain('Review reason: The command would delete the repository.')
+    expect(reviewerAuto.text).toContain('Native tool error follows')
+    expect(reviewerAuto.text.indexOf('Native tool error follows')).toBeGreaterThan(
+      reviewerAuto.text.indexOf('The command would delete the repository.'),
     )
+
+    const reviewerHuman = createAutoDenyNotice({
+      kind: 'reviewer-human',
+      reason: 'The reviewer was concerned about scope.',
+    })
+    expect(reviewerHuman.text).toContain('reviewer model denied this call')
+    expect(reviewerHuman.text).toContain(
+      'a human reviewed that denial and still rejected it',
+    )
+    expect(reviewerHuman.text).toContain('Review reason: The reviewer was concerned about scope.')
+    expect(reviewerHuman.text).not.toBe(reviewerAuto.text)
+
+    const humanDirect = createAutoDenyNotice({ kind: 'human-direct' })
+    expect(humanDirect.text).toContain('human reviewer directly rejected this call')
+    expect(humanDirect.text).toContain('no reviewer-model denial')
+    expect(humanDirect.text).not.toContain('Review reason:')
+    expect(humanDirect.text).toContain('Native tool error follows')
+
+    const policy = createAutoDenyNotice({
+      kind: 'failure-policy',
+      reason: 'Automatic review failed (REVIEWER_FAILED); failurePolicy=deny rejected this call.',
+    })
+    expect(policy.text).toContain('failure policy rejected this call without human review')
+    expect(policy.text).toContain('failurePolicy=deny')
   })
 
   it('prepends the notice to block feedback while preserving kind, native content and extra fields', () => {
     const native = [{ type: 'text', text: 'native block feedback' }]
     const decision = { kind: 'block', feedback: native, info: { code: 'DENIED' } }
-    const result = applyAutoDenyNotice(decision, [{ type: 'image', data: 'native' }], 'policy reason')
+    const denial = { kind: 'reviewer-auto' as const, reason: 'policy reason' }
+    const result = applyAutoDenyNotice(decision, [{ type: 'image', data: 'native' }], denial)
     expect(result).not.toBe(decision)
     expect(result.kind).toBe('block')
     expect(result.info).toBe(decision.info)
-    expect(result.feedback[0]).toEqual(createAutoDenyNotice('policy reason'))
+    expect(result.feedback[0]).toEqual(createAutoDenyNotice(denial))
     expect(result.feedback[1]).toBe(native[0])
     expect(result.feedback).toHaveLength(2)
     expect(native).toHaveLength(1)
@@ -360,10 +388,12 @@ describe('automatic denial notice', () => {
     const withContent = applyAutoDenyNotice(
       { kind: 'accept', content: native, additionalContexts: [{ role: 'user' }] },
       [{ type: 'text', text: 'ignored result content' }],
-      'reason one',
+      { kind: 'reviewer-human', reason: 'reason one' },
     )
     expect(withContent.kind).toBe('accept')
-    expect(withContent.content[0]).toEqual(createAutoDenyNotice('reason one'))
+    expect(withContent.content[0]).toEqual(
+      createAutoDenyNotice({ kind: 'reviewer-human', reason: 'reason one' }),
+    )
     expect(withContent.content[1]).toBe(native[0])
     expect(withContent.additionalContexts).toEqual([{ role: 'user' }])
     expect(native).toHaveLength(1)
@@ -371,10 +401,10 @@ describe('automatic denial notice', () => {
     const withoutContent = applyAutoDenyNotice(
       { kind: 'accept' } as { kind: 'accept'; content?: unknown[] },
       native,
-      'reason two',
+      { kind: 'human-direct' },
     )
     expect(withoutContent.kind).toBe('accept')
-    expect(withoutContent.content).toEqual([createAutoDenyNotice('reason two'), native[0]])
+    expect(withoutContent.content).toEqual([createAutoDenyNotice({ kind: 'human-direct' }), native[0]])
   })
 
   it('handles non-array content safely and never overwrites a value-form accept decision', () => {
@@ -382,29 +412,38 @@ describe('automatic denial notice', () => {
       const block = applyAutoDenyNotice(
         { kind: 'block', feedback: bad },
         bad,
-        'block reason',
+        { kind: 'reviewer-auto', reason: 'block reason' },
       )
       expect(block.kind).toBe('block')
-      expect(block.feedback).toEqual([createAutoDenyNotice('block reason')])
+      expect(block.feedback).toEqual([
+        createAutoDenyNotice({ kind: 'reviewer-auto', reason: 'block reason' }),
+      ])
 
-      const accept = applyAutoDenyNotice({ kind: 'accept', content: bad }, bad, 'accept reason')
+      const accept = applyAutoDenyNotice(
+        { kind: 'accept', content: bad },
+        bad,
+        { kind: 'human-direct' },
+      )
       expect(accept.kind).toBe('accept')
-      expect(accept.content).toEqual([createAutoDenyNotice('accept reason')])
+      expect(accept.content).toEqual([createAutoDenyNotice({ kind: 'human-direct' })])
     }
 
     const blockFromNative = applyAutoDenyNotice(
       { kind: 'block', feedback: 'malformed' },
       [{ type: 'text', text: 'native error' }],
-      'kept native',
+      { kind: 'reviewer-auto', reason: 'kept native' },
     )
-    expect(blockFromNative.feedback[0]).toEqual(createAutoDenyNotice('kept native'))
+    expect(blockFromNative.feedback[0]).toEqual(
+      createAutoDenyNotice({ kind: 'reviewer-auto', reason: 'kept native' }),
+    )
     expect(blockFromNative.feedback[1]).toEqual({ type: 'text', text: 'native error' })
 
     const valueDecision = { kind: 'accept', value: { ok: true } }
-    expect(applyAutoDenyNotice(valueDecision, [], 'not applicable')).toBe(valueDecision)
+    const denial = { kind: 'human-direct' as const }
+    expect(applyAutoDenyNotice(valueDecision, [], denial)).toBe(valueDecision)
 
     const malformedDecision = { kind: 'something-else' }
-    expect(applyAutoDenyNotice(malformedDecision, [], 'not applicable')).toBe(malformedDecision)
-    expect(applyAutoDenyNotice(null, [], 'not applicable')).toBeNull()
+    expect(applyAutoDenyNotice(malformedDecision, [], denial)).toBe(malformedDecision)
+    expect(applyAutoDenyNotice(null, [], denial)).toBeNull()
   })
 })

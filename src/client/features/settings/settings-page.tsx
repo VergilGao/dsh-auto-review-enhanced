@@ -31,7 +31,6 @@ import { StyleSheet } from '../../ui/style-sheet.js'
 import { UI_STYLES } from '../../ui/styles.js'
 import { errorMessage, translate } from '../../ui/translate.js'
 import { useAsyncAction } from '../../ui/use-async-action.js'
-import { ApprovalFields, HistoryRetentionFields } from './approval-fields.js'
 import { ReviewConfigFields } from './config-fields.js'
 import { EvidenceFields } from './evidence-fields.js'
 import {
@@ -426,8 +425,6 @@ function SettingsFullView({
         />
         <EvidenceFields {...cardProps} />
         <ReviewConfigFields {...cardProps} />
-        <ApprovalFields {...cardProps} />
-        <HistoryRetentionFields {...cardProps} />
         {conflict ? (
           <div className="war-conflict" role="alert">
             <p>{translate(locale, 'settings.conflict.message')}</p>

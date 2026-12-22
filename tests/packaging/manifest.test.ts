@@ -410,7 +410,8 @@ describe('user-facing documentation', () => {
       } else if (
         field === 'reviewerRouteMode' ||
         field === 'reviewerReasonLanguage' ||
-        field === 'failurePolicy'
+        field === 'failurePolicy' ||
+        field === 'reviewerDenyPolicy'
       ) {
         expect(row, `${field} default`).toContain(`| \`${DEFAULTS[field]}\` |`)
       } else {
@@ -431,7 +432,7 @@ describe('user-facing documentation', () => {
       expect(text).not.toContain('调高上限不会恢复已删除的记录')
       expect(text).not.toContain('拒绝理由写入插件日志')
       expect(text).not.toContain('写入插件日志')
-      expect(text).toContain('拒绝理由保存在审批历史中，并用于自动拒绝说明')
+      expect(text).toContain('拒绝理由保存在审批历史中，并用于审查模型自动拒绝说明')
     }
     expect(detailEnglish).toContain('after the limit has been reached')
     expect(detailEnglish).toContain('Reaching the investigation-round limit by itself is not a failure')

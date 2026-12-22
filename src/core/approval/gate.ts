@@ -18,6 +18,7 @@ import { assertHistoryTransition } from '../history/ledger.js'
 import type {
   ApprovalInvocation,
   ApprovalOutcome,
+  DenialNotice,
   HistoryJournal,
   LoggerPort,
   ReviewerSessionPort,
@@ -44,13 +45,14 @@ export interface ApprovalGateOptions {
 export interface ApprovalGate {
   handle(req: ApprovalInvocation): Promise<ApprovalOutcome>
   takeDenialReason(sessionId: string, callId: string): string | undefined
+  takeDenialNotice(sessionId: string, callId: string): DenialNotice | undefined
   dispose(): Promise<void>
 }
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
-interface PendingDenialReason {
-  reason: string
+interface PendingDenialNotice {
+  notice: DenialNotice
   at: number
 }
 
@@ -149,7 +151,7 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
   const history = options.history ?? null
   const logger = options.logger
   const denials = createDenialTracker({ now })
-  const pendingDenialReasons = new Map<string, Map<string, PendingDenialReason>>()
+  const pendingDenialNotices = new Map<string, Map<string, PendingDenialNotice>>()
 
   let accepting = true
   const lifecycle = new AbortController()
@@ -161,50 +163,58 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
   }
 
   function pruneDenialReasons(at: number): void {
-    for (const [sessionId, byCall] of pendingDenialReasons) {
+    for (const [sessionId, byCall] of pendingDenialNotices) {
       for (const [callId, entry] of byCall) {
         if (at - entry.at >= DENIAL_REASON_TTL_MS) byCall.delete(callId)
       }
-      if (byCall.size === 0) pendingDenialReasons.delete(sessionId)
+      if (byCall.size === 0) pendingDenialNotices.delete(sessionId)
     }
   }
 
   function rememberDenial(
     sessionId: string,
     callId: string | undefined,
-    reason: string,
+    notice: DenialNotice,
   ): void {
     if (
       sessionId.length === 0 ||
       callId === undefined ||
-      callId.length === 0 ||
-      typeof reason !== 'string' ||
-      reason.length === 0
+      callId.length === 0
     ) {
       return
     }
     const at = now()
     pruneDenialReasons(at)
-    let byCall = pendingDenialReasons.get(sessionId)
+    let byCall = pendingDenialNotices.get(sessionId)
     if (byCall === undefined) {
-      byCall = new Map<string, PendingDenialReason>()
-      pendingDenialReasons.set(sessionId, byCall)
+      byCall = new Map<string, PendingDenialNotice>()
+      pendingDenialNotices.set(sessionId, byCall)
     }
-    // 自动拒绝反馈只供下一次工具结果提示使用，长度有界且一次性消费。
-    byCall.set(callId, { reason: reason.slice(0, DENIAL_REASON_MAX_CHARS), at })
+    // 拒绝反馈只供下一次工具结果提示使用，理由长度有界且一次性消费。
+    const reason =
+      typeof notice.reason === 'string' && notice.reason.length > 0
+        ? notice.reason.slice(0, DENIAL_REASON_MAX_CHARS)
+        : undefined
+    const stored: DenialNotice =
+      reason === undefined ? { kind: notice.kind } : { kind: notice.kind, reason }
+    byCall.set(callId, { notice: stored, at })
   }
 
-  function takeDenialReason(sessionId: string, callId: string): string | undefined {
+  function takeDenialNotice(sessionId: string, callId: string): DenialNotice | undefined {
     if (typeof sessionId !== 'string' || typeof callId !== 'string') return undefined
-    const byCall = pendingDenialReasons.get(sessionId)
+    const byCall = pendingDenialNotices.get(sessionId)
     if (byCall === undefined) return undefined
     const entry = byCall.get(callId)
     if (entry === undefined) return undefined
     byCall.delete(callId)
-    if (byCall.size === 0) pendingDenialReasons.delete(sessionId)
+    if (byCall.size === 0) pendingDenialNotices.delete(sessionId)
     // 取后即删；即使已过期也不会留给同一调用的后续请求。
     if (now() - entry.at >= DENIAL_REASON_TTL_MS) return undefined
-    return entry.reason
+    return entry.notice
+  }
+
+  function takeDenialReason(sessionId: string, callId: string): string | undefined {
+    return takeDenialNotice(sessionId, callId)?.reason
   }
 
   function currentlySelected(req: ApprovalInvocation): boolean {
@@ -337,6 +347,7 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
       reason: string,
       extra: HistoryRecordPatch = {},
       allowReopen = false,
+      rejectionNotice: DenialNotice = { kind: 'human-direct' },
     ): Promise<ApprovalOutcome> => {
       if (req.signal?.aborted) return cancel()
       const delegatedAt = now()
@@ -363,6 +374,7 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
         raw = 'unavailable'
       }
       const outcome = historyOutcomeOf(raw)
+      if (outcome === 'rejected') rememberDenial(sessionId, callId, rejectionNotice)
       await saveRecord({
         status: 'settled',
         outcome,
@@ -405,7 +417,10 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
         rememberDenial(
           sessionId,
           callId,
-          `Automatic review failed (${code}); failurePolicy=deny rejected this call.`,
+          {
+            kind: 'failure-policy',
+            reason: `Automatic review failed (${code}); failurePolicy=deny rejected this call.`,
+          },
         )
         await saveRecord({
           status: 'settled',
@@ -565,7 +580,11 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
             rememberDenial(
               sessionId,
               callId,
-              'The reviewer allowed this call, but its approval record could not be saved; failurePolicy=deny rejected this call.',
+              {
+                kind: 'failure-policy',
+                reason:
+                  'The reviewer allowed this call, but its approval record could not be saved; failurePolicy=deny rejected this call.',
+              },
             )
             await saveRecord({
               status: 'settled',
@@ -598,7 +617,19 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
         return 'allowed-once'
       }
 
-      rememberDenial(sessionId, callId, verdict.reason)
+      if (settings.reviewerDenyPolicy === 'ask-human') {
+        log('info', 'reviewer denied the call; asking a human to review the denial')
+        denials.recordDenial(sessionId)
+        if (denials.isOpen(sessionId)) {
+          log('warn', `consecutive denial threshold reached session=${sessionId}`)
+        }
+        return await delegateHuman('reviewer-denied', {}, false, {
+          kind: 'reviewer-human',
+          reason: verdict.reason,
+        })
+      }
+
+      rememberDenial(sessionId, callId, { kind: 'reviewer-auto', reason: verdict.reason })
       await saveRecord({
         status: 'settled',
         outcome: 'rejected',
@@ -621,12 +652,12 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
     accepting = false
     lifecycle.abort(new Error('workspace-auto-review approval gate disposed'))
     denials.clearAll()
-    pendingDenialReasons.clear()
+    pendingDenialNotices.clear()
     // 只等待仍由本插件拥有的处理；已转交人工的请求在 await next() 前已释放。
     const owned = [...active]
     disposePromise = Promise.allSettled(owned).then(() => undefined)
     return disposePromise
   }
 
-  return { handle, takeDenialReason, dispose }
+  return { handle, takeDenialReason, takeDenialNotice, dispose }
 }

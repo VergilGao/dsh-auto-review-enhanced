@@ -94,8 +94,8 @@ function subscribe(
  * 审批监听器只对“当前预设是本插件”的请求构造领域调用并交给 gate；其余请求原样
  * 调用原始 next。gate 或适配器意外抛错时返回 unavailable，绝不返回允许。
  *
- * 工具结果监听器只在原生结果是错误、会话与调用标识齐全且 gate 持有一次性自动拒绝
- * 理由时前置自动拒绝提示；人工拒绝、取消、不可用没有记录理由，因此保持原生结果。
+ * 工具结果监听器只在原生结果是错误、会话与调用标识齐全且 gate 持有一次性拒绝
+ * 通知时前置对应来源的提示；取消、不可用和人工放行没有拒绝通知，保持原生结果。
  */
 export function createHostController(options: HostControllerOptions): HostController {
   const { ctx, config } = options
@@ -207,7 +207,7 @@ export function createHostController(options: HostControllerOptions): HostContro
     result: unknown,
     next: unknown,
   ): Promise<unknown> => {
-    // 先取得原生决定；只有原生错误结果才查询一次性自动拒绝理由。
+    // 先取得原生决定；只有原生错误结果才查询一次性拒绝通知。
     const decision: unknown = await (next as () => unknown)()
     try {
       if (isObjectLike(result) && result.isError === true) {
@@ -216,9 +216,9 @@ export function createHostController(options: HostControllerOptions): HostContro
         const sessionId = identifierOf(readField(session, 'id'))
         const callId = identifierOf(readField(exec, 'callId'))
         if (sessionId.length > 0 && callId.length > 0) {
-          const reason = gate?.takeDenialReason(sessionId, callId)
-          if (reason !== undefined) {
-            return applyAutoDenyNotice(decision, result.content, reason)
+          const notice = gate?.takeDenialNotice(sessionId, callId)
+          if (notice !== undefined) {
+            return applyAutoDenyNotice(decision, result.content, notice)
           }
         }
       }

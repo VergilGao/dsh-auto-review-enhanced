@@ -8,7 +8,7 @@ export const SETTINGS_STYLES = `
 .war-settings-card{padding:16px 18px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
 .war-settings-card h3{margin:0 0 6px;font-size:15px;line-height:22px;font-weight:600}
 .war-settings-desc{margin:0 0 14px;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}
-.war-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 18px}
+.war-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
 .war-field{display:flex;flex-direction:column;gap:5px;min-width:0}
 .war-field-wide{grid-column:1 / -1}
 .war-field-label{color:var(--dsw-alias-label-primary);font-size:13px;line-height:19px;font-weight:500}
@@ -31,4 +31,5 @@ export const SETTINGS_STYLES = `
 .war-status-info{color:var(--dsw-alias-label-secondary)}
 .war-settings-empty{padding:16px 18px;border:1px dashed var(--dsw-alias-border-l2);border-radius:12px;color:var(--dsw-alias-label-secondary);font-size:13px}
 .war-settings-summary{margin:0}
+@media (max-width:520px){.war-settings-grid{grid-template-columns:minmax(0,1fr)}}
 `

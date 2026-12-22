@@ -3,6 +3,7 @@ import type {
   ApprovalEvidenceContext,
   ApprovalInvocation,
   ApprovalOutcome,
+  DenialNotice,
   SessionEvent,
 } from '../../../core/ports.js'
 import { historyOutcomeOf } from '../../../shared/history.js'
@@ -213,18 +214,39 @@ export function createApprovalInvocation(
 }
 
 /**
- * 自动拒绝反馈文本：明确区别于人工拒绝，包含自动审查给出的理由，
- * 并在末尾以固定分隔语标出其后才是原生工具错误内容。
+ * 拒绝反馈文本：区分人工直接拒绝、审查模型自动拒绝、审查模型拒绝后人工复核仍拒绝，
+ * 以及失败策略自动拒绝；有模型意见时附带其理由，并在末尾标出原生工具错误边界。
  */
-export function createAutoDenyNotice(reason: string): { type: 'text'; text: string } {
+export function createAutoDenyNotice(notice: DenialNotice): { type: 'text'; text: string } {
+  let lead: string
+  switch (notice.kind) {
+    case 'human-direct':
+      lead = 'A human reviewer directly rejected this call; no reviewer-model denial occurred.'
+      break
+    case 'reviewer-auto':
+      lead = 'The reviewer model automatically denied this call; no human reviewed the denial.'
+      break
+    case 'reviewer-human':
+      lead =
+        'The reviewer model denied this call, and a human reviewed that denial and still rejected it.'
+      break
+    case 'failure-policy':
+      lead =
+        'Automatic review failed or could not be recorded, and the configured failure policy rejected this call without human review.'
+      break
+  }
+  const reasonLine =
+    notice.kind === 'human-direct' || notice.reason === undefined
+      ? ''
+      : `\nReview reason: ${notice.reason}`
   return {
     type: 'text',
-    text: `Automatic review denied this call; this was not a human rejection.\nReview reason: ${reason}\n\nNative tool error follows:\n`,
+    text: `${lead}${reasonLine}\n\nNative tool error follows:\n`,
   }
 }
 
 /**
- * 把自动拒绝提示前置到 DSH post-execute 决定的原生内容之前。
+ * 把拒绝通知前置到 DSH post-execute 决定的原生内容之前。
  *
  * - block：前置到 feedback；accept：前置到 content（无 content 时回退原生 result.content）。
  * - 保留决策 kind、其他字段与原生内容块的顺序，不修改原数组或原决定对象。
@@ -234,26 +256,26 @@ export function createAutoDenyNotice(reason: string): { type: 'text'; text: stri
 export function applyAutoDenyNotice<TDecision>(
   decision: TDecision,
   nativeContent: unknown,
-  reason: string,
+  notice: DenialNotice,
 ): TDecision {
   try {
     if (!isObjectLike(decision)) return decision
     const kind = decision.kind
     if (kind !== 'block' && kind !== 'accept') return decision
-    const notice = createAutoDenyNotice(reason)
+    const noticeBlock = createAutoDenyNotice(notice)
     const native = Array.isArray(nativeContent) ? nativeContent : []
 
     if (kind === 'block') {
       const feedback = decision.feedback
       const base = Array.isArray(feedback) ? feedback : native
-      return { ...decision, kind: 'block', feedback: [notice, ...base] } as TDecision
+      return { ...decision, kind: 'block', feedback: [noticeBlock, ...base] } as TDecision
     }
 
     // accept 的 value 形式不能与 content 同时存在；失败结果也不允许替换 value。
     if (Object.hasOwn(decision, 'value')) return decision
     const ownContent = decision.content
     const base = Array.isArray(ownContent) ? ownContent : native
-    return { ...decision, kind: 'accept', content: [notice, ...base] } as TDecision
+    return { ...decision, kind: 'accept', content: [noticeBlock, ...base] } as TDecision
   } catch {
     return decision
   }

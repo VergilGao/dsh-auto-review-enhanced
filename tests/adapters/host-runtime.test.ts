@@ -163,13 +163,14 @@ describe('buildConfigSchema', () => {
     reviewerRouteMode: ['specific', 'follow'],
     reviewerReasonLanguage: ['auto', 'zh', 'en'],
     failurePolicy: ['ask-human', 'deny'],
+    reviewerDenyPolicy: ['deny', 'ask-human'],
   } as const
-  it('declares all 13 fields in canonical order with defaults and bounds through real Schemastery', () => {
+  it('declares all 14 fields in canonical order with defaults and bounds through real Schemastery', () => {
     const schema = buildConfigSchema() as ConfigSchema
     expect(schema['~standard'].vendor).toBe('schemastery')
     expect(schema.type).toBe('object')
     expect(Object.keys(schema.dict)).toEqual([...SETTINGS_FIELDS])
-    expect(Object.keys(schema.dict)).toHaveLength(13)
+    expect(Object.keys(schema.dict)).toHaveLength(14)
 
     const defaults = schema['~standard'].validate({})
     expect(defaults.issues).toBeUndefined()
@@ -204,16 +205,19 @@ describe('buildConfigSchema', () => {
       reviewerMaxRounds: 12,
       historyLimit: 64,
       failurePolicy: 'deny',
+      reviewerDenyPolicy: 'ask-human',
     })
     expect(validated.issues).toBeUndefined()
     expect(validated.value?.recentUserMessages?.get()).toBe(3)
     expect(validated.value?.reviewerMaxRounds?.get()).toBe(12)
     expect(validated.value?.historyLimit?.get()).toBe(64)
     expect(validated.value?.failurePolicy?.get()).toBe('deny')
+    expect(validated.value?.reviewerDenyPolicy?.get()).toBe('ask-human')
     expect(DEFAULTS.recentUserMessages).toBe(6)
     expect(DEFAULTS.reviewerMaxRounds).toBe(8)
     expect(DEFAULTS.historyLimit).toBe(256)
     expect(DEFAULTS.failurePolicy).toBe('ask-human')
+    expect(DEFAULTS.reviewerDenyPolicy).toBe('deny')
   })
 })
 
@@ -234,6 +238,7 @@ describe('readSettingsSource', () => {
       reviewerTimeoutMs: 12000,
       historyLimit: 50,
       failurePolicy: 'deny',
+      reviewerDenyPolicy: 'ask-human',
     }
     const refs: Record<string, { value: unknown; get(): unknown }> = {}
     const config: Record<string, unknown> = {}
@@ -257,12 +262,13 @@ describe('readSettingsSource', () => {
     expect(first.reviewerModel).toBe('model-b')
     expect(first.reviewerReasoningEffort).toBe('high')
     expect(Object.keys(first)).toEqual([...SETTINGS_FIELDS])
-    expect(reads).toHaveLength(13)
+    expect(reads).toHaveLength(14)
 
     if (refs.recentUserMessages !== undefined) refs.recentUserMessages.value = 7
     if (refs.reviewerProvider !== undefined) refs.reviewerProvider.value = ' provider-c '
     if (refs.reviewerModel !== undefined) refs.reviewerModel.value = ' model-d '
     if (refs.failurePolicy !== undefined) refs.failurePolicy.value = 'ask-human'
+    if (refs.reviewerDenyPolicy !== undefined) refs.reviewerDenyPolicy.value = 'deny'
 
     const second = source.read()
     expect(second).not.toBe(first)
@@ -270,8 +276,10 @@ describe('readSettingsSource', () => {
     expect(second.reviewerProvider).toBe('provider-c')
     expect(second.reviewerModel).toBe('model-d')
     expect(second.failurePolicy).toBe('ask-human')
+    expect(second.reviewerDenyPolicy).toBe('deny')
     expect(first.recentUserMessages).toBe(2)
     expect(first.failurePolicy).toBe('deny')
+    expect(first.reviewerDenyPolicy).toBe('ask-human')
   })
 
   it('treats absent and null configuration as defaults while accepting raw values', () => {

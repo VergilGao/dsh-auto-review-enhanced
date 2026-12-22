@@ -1295,6 +1295,102 @@ describe('reviewer denials and denial feedback', () => {
     expect(harness.gate.takeDenialReason('session-1', 'call-2')).toBeUndefined()
   })
 
+  it('labels default reviewer denials as reviewer-model automatic denials', async () => {
+    expect(makeSettings().reviewerDenyPolicy).toBe('deny')
+    const harness = setupHarness({
+      settings: makeSettings(),
+      onReview: () => ({ decision: 'deny', reason: 'The pending command is not authorized.' }),
+    })
+    const { invocation } = createInvocation()
+    expect(await harness.gate.handle(invocation)).toBe('rejected')
+    expect(harness.gate.takeDenialNotice('session-1', 'call-1')).toEqual({
+      kind: 'reviewer-auto',
+      reason: 'The pending command is not authorized.',
+    })
+    expect(harness.gate.takeDenialNotice('session-1', 'call-1')).toBeUndefined()
+  })
+
+  it('sends a reviewer denial to human review when configured and marks a human rejection as reviewed denial', async () => {
+    const harness = setupHarness({
+      settings: makeSettings({ reviewerDenyPolicy: 'ask-human' }),
+      onReview: () => ({ decision: 'deny', reason: 'The pending command is not authorized.' }),
+    })
+    const { invocation, stats } = createInvocation({ next: async () => 'rejected' })
+
+    expect(await harness.gate.handle(invocation)).toBe('rejected')
+    expect(stats.nextCalls).toBe(1)
+    expect(harness.history!.saved.map((record) => record.status)).toEqual(['delegated', 'settled'])
+    expect(harness.history!.saved[0]).toMatchObject({
+      status: 'delegated',
+      delegationReason: 'reviewer-denied',
+      verdict: { decision: 'deny', reason: 'The pending command is not authorized.' },
+    })
+    expect(harness.history!.saved[1]).toMatchObject({
+      status: 'settled',
+      outcome: 'rejected',
+      decidedBy: 'human',
+      delegationReason: 'reviewer-denied',
+      verdict: { decision: 'deny', reason: 'The pending command is not authorized.' },
+    })
+    expect(harness.gate.takeDenialNotice('session-1', 'call-1')).toEqual({
+      kind: 'reviewer-human',
+      reason: 'The pending command is not authorized.',
+    })
+  })
+
+  it('allows a human to override a reviewer denial without emitting a denial notice', async () => {
+    const harness = setupHarness({
+      settings: makeSettings({ reviewerDenyPolicy: 'ask-human' }),
+      onReview: () => ({ decision: 'deny', reason: 'The reviewer was overly cautious.' }),
+    })
+    const { invocation, stats } = createInvocation({ next: async () => 'allowed-once' })
+
+    expect(await harness.gate.handle(invocation)).toBe('allowed-once')
+    expect(stats.nextCalls).toBe(1)
+    expect(harness.history!.saved.at(-1)).toMatchObject({
+      status: 'settled',
+      outcome: 'allowed-once',
+      decidedBy: 'human',
+      delegationReason: 'reviewer-denied',
+      verdict: { decision: 'deny', reason: 'The reviewer was overly cautious.' },
+    })
+    expect(harness.gate.takeDenialNotice('session-1', 'call-1')).toBeUndefined()
+  })
+
+  it('labels human rejection after a failed review as a direct human denial without a reviewer reason', async () => {
+    const harness = setupHarness({
+      settings: makeSettings({ failurePolicy: 'ask-human' }),
+      onReview: async () => {
+        throw new ReviewFailure('REVIEWER_FAILED', 'model failed', 'stream_error')
+      },
+    })
+    const { invocation } = createInvocation({ next: async () => 'rejected' })
+
+    expect(await harness.gate.handle(invocation)).toBe('rejected')
+    expect(harness.history!.saved.at(-1)).toMatchObject({
+      outcome: 'rejected',
+      decidedBy: 'human',
+      failureCode: 'REVIEWER_FAILED',
+    })
+    expect(harness.gate.takeDenialNotice('session-1', 'call-1')).toEqual({
+      kind: 'human-direct',
+    })
+  })
+
+  it('labels failure-policy automatic rejection as a policy denial rather than a reviewer-model denial', async () => {
+    const harness = setupHarness({
+      settings: makeSettings({ failurePolicy: 'deny' }),
+      onReview: async () => {
+        throw new ReviewFailure('REVIEWER_FAILED', 'model failed', 'stream_error')
+      },
+    })
+    const { invocation } = createInvocation()
+    expect(await harness.gate.handle(invocation)).toBe('rejected')
+    const notice = harness.gate.takeDenialNotice('session-1', 'call-1')
+    expect(notice?.kind).toBe('failure-policy')
+    expect(notice?.reason).toContain('failurePolicy=deny')
+  })
+
   it('caps a denial reason to 1200 characters', async () => {
     const longReason = 'r'.repeat(1500)
     const harness = setupHarness({ onReview: () => ({ decision: 'deny', reason: longReason }) })

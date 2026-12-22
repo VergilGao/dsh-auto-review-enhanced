@@ -63,8 +63,10 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'history.status.reviewing': 'In progress',
   'history.status.allowedAuto': 'Allowed automatically',
   'history.status.allowedHuman': 'Allowed by human',
+  'history.status.allowedHumanReview': 'Reviewer denial overturned by human',
   'history.status.deniedAuto': 'Denied automatically',
   'history.status.deniedHuman': 'Denied by human',
+  'history.status.deniedHumanReview': 'Reviewer denial upheld by human',
   'history.status.deniedPolicy': 'Denied by failure policy',
   'history.status.delegated': 'Sent to human',
   'history.status.cancelled': 'Cancelled',
@@ -84,6 +86,7 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'history.reason.invalidated': 'Permission or settings changed; sent to a human',
   'history.reason.reviewFailed': 'Review failed; sent to a human',
   'history.reason.invalidVerdict': 'Invalid review verdict; sent to a human',
+  'history.reason.reviewerDenied': 'Reviewer model denied; sent to a human for review',
   'history.reason.fallback': 'Sent to a human ({code})',
   'history.field.decider': 'Decided by',
   'history.field.time': 'Time',
@@ -166,6 +169,9 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'settings.failurePolicy.label': 'Failure policy',
   'settings.failurePolicy.askHuman': 'Ask a human',
   'settings.failurePolicy.deny': 'Deny',
+  'settings.reviewerDenyPolicy.label': 'Reviewer denial policy',
+  'settings.reviewerDenyPolicy.deny': 'Reject directly',
+  'settings.reviewerDenyPolicy.askHuman': 'Send to human review',
   'permission.modeAria': 'Permission mode: {name}',
   'permission.loading': 'Loading permission options…',
   'permission.menuLabel': 'Permission mode',
@@ -241,6 +247,7 @@ function makeRecord(overrides: Partial<HistoryRecord> = {}): HistoryRecord {
       reviewerReasonLanguage: 'zh',
       reviewerTimeoutMs: 60000,
       failurePolicy: 'ask-human',
+      reviewerDenyPolicy: 'deny',
     },
     evidence: { userMessages: 2, toolCalls: 3, pendingArgsChars: 128, truncated: false },
     usage: null,
@@ -1526,6 +1533,37 @@ describe('UsagePill and record cards', () => {
 })
 
 describe('RecordDetail', () => {
+  it('distinguishes a human-upheld reviewer denial and shows the rejection policy snapshot', () => {
+    const locale = createFakeLocale()
+    const base = makeRecord({
+      id: 'reviewed-denial',
+      status: 'settled',
+      outcome: 'rejected',
+      decidedBy: 'human',
+      verdict: { decision: 'deny', reason: 'Reviewer concern.' },
+      delegationReason: 'reviewer-denied',
+      failureCode: null,
+      failureDetail: null,
+    })
+    const record: HistoryRecord = {
+      ...base,
+      config: base.config === null ? null : { ...base.config, reviewerDenyPolicy: 'ask-human' },
+    }
+    const { container } = render(<RecordDetail record={record} locale={locale} />)
+    expect(screen.getByText('Reviewer denial upheld by human')).toBeInTheDocument()
+    expect(screen.getByText('Reviewer model denied; sent to a human for review')).toBeInTheDocument()
+    expect(container.querySelector('[data-war-config]')).toHaveTextContent('Reviewer denial policy')
+    expect(container.querySelector('[data-war-config]')).toHaveTextContent('Send to human review')
+
+    const overridden = render(
+      <RecordDetail
+        record={{ ...record, id: 'reviewed-allow', outcome: 'allowed-once' }}
+        locale={locale}
+      />,
+    )
+    expect(overridden.container).toHaveTextContent('Reviewer denial overturned by human')
+  })
+
   it('shows safe protocol diagnostics in full details without raw model text', () => {
     const locale = createFakeLocale()
     const record = makeRecord({

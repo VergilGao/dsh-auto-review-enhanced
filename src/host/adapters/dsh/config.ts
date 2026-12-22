@@ -30,6 +30,7 @@ const schemaBuilder = Schema as unknown as SchemaBuilder
 const REVIEWER_ROUTE_MODES = ['specific', 'follow'] as const satisfies readonly Settings['reviewerRouteMode'][]
 const REVIEWER_REASON_LANGUAGES = ['auto', 'zh', 'en'] as const satisfies readonly Settings['reviewerReasonLanguage'][]
 const FAILURE_POLICIES = ['ask-human', 'deny'] as const satisfies readonly Settings['failurePolicy'][]
+const REVIEWER_DENY_POLICIES = ['deny', 'ask-human'] as const satisfies readonly Settings['reviewerDenyPolicy'][]
 
 function numericField(
   builder: SchemaBuilder,
@@ -80,6 +81,10 @@ export function buildConfigSchema(): unknown {
     failurePolicy: schemaBuilder
       .union(FAILURE_POLICIES)
       .default(DEFAULTS.failurePolicy)
+      .volatile(),
+    reviewerDenyPolicy: schemaBuilder
+      .union(REVIEWER_DENY_POLICIES)
+      .default(DEFAULTS.reviewerDenyPolicy)
       .volatile(),
   }
   return schemaBuilder.object(fields)

@@ -223,75 +223,78 @@ export function ReviewerFields({
           <option value="follow">{translate(locale, 'settings.reviewerRouteMode.follow')}</option>
         </SelectField>
 
-        <SelectField
-          id={`${idPrefix}-reviewerProvider`}
-          label={translate(locale, 'settings.reviewerProvider.label')}
-          value={provider}
-          disabled={providerDisabled}
-          wide
-          invalid={providerErrorCode !== null || pairError}
-          help={providerHelp}
-          helpId={providerHelpId}
-          error={providerOwnError}
-          errorId={providerErrorId}
-          sharedErrorId={pairError ? pairErrorId : undefined}
-          onChange={onProviderChange}
-        >
-          <option value="">{translate(locale, 'settings.reviewer.none')}</option>
-          {view.providers.map((choice) => (
-            <option key={choice.value} value={choice.value} disabled={choice.disabled}>
-              {namedChoiceLabel(locale, choice)}
-            </option>
-          ))}
-        </SelectField>
+        {follow ? null : (
+          <>
+            <SelectField
+              id={`${idPrefix}-reviewerProvider`}
+              label={translate(locale, 'settings.reviewerProvider.label')}
+              value={provider}
+              disabled={providerDisabled}
+              wide
+              invalid={providerErrorCode !== null || pairError}
+              help={providerHelp}
+              helpId={providerHelpId}
+              error={providerOwnError}
+              errorId={providerErrorId}
+              sharedErrorId={pairError ? pairErrorId : undefined}
+              onChange={onProviderChange}
+            >
+              <option value="">{translate(locale, 'settings.reviewer.none')}</option>
+              {view.providers.map((choice) => (
+                <option key={choice.value} value={choice.value} disabled={choice.disabled}>
+                  {namedChoiceLabel(locale, choice)}
+                </option>
+              ))}
+            </SelectField>
 
-        {pairError ? (
-          <p className="war-field-error war-field-wide" id={pairErrorId} role="alert">
-            {translate(locale, 'settings.error.reviewerPair')}
-          </p>
-        ) : null}
+            {pairError ? (
+              <p className="war-field-error war-field-wide" id={pairErrorId} role="alert">
+                {translate(locale, 'settings.error.reviewerPair')}
+              </p>
+            ) : null}
 
-        <SelectField
-          id={`${idPrefix}-reviewerModel`}
-          label={translate(locale, 'settings.reviewerModel.label')}
-          value={model}
-          disabled={modelDisabled}
-          wide
-          invalid={modelErrorCode !== null || pairError}
-          help={modelHelp}
-          helpId={modelHelpId}
-          error={modelOwnError}
-          errorId={modelErrorId}
-          sharedErrorId={pairError ? pairErrorId : undefined}
-          onChange={onModelChange}
-        >
-          {modelOptions}
-        </SelectField>
+            <SelectField
+              id={`${idPrefix}-reviewerModel`}
+              label={translate(locale, 'settings.reviewerModel.label')}
+              value={model}
+              disabled={modelDisabled}
+              invalid={modelErrorCode !== null || pairError}
+              help={modelHelp}
+              helpId={modelHelpId}
+              error={modelOwnError}
+              errorId={modelErrorId}
+              sharedErrorId={pairError ? pairErrorId : undefined}
+              onChange={onModelChange}
+            >
+              {modelOptions}
+            </SelectField>
 
-        <SelectField
-          id={`${idPrefix}-reviewerReasoningEffort`}
-          label={translate(locale, 'settings.reviewerReasoningEffort.label')}
-          value={effort}
-          disabled={effortDisabled}
-          help={translate(locale, 'settings.reviewerReasoningEffort.help')}
-          helpId={`${idPrefix}-reviewerReasoningEffort-help`}
-          error={
-            effortErrorCode === null
-              ? null
-              : validationText(locale, 'reviewerReasoningEffort', effortErrorCode)
-          }
-          errorId={effortErrorId}
-          onChange={onEffortChange}
-        >
-          <option value="">
-            {translate(locale, 'settings.reviewerReasoningEffort.default')}
-          </option>
-          {view.efforts.map((choice) => (
-            <option key={choice.value} value={choice.value} disabled={choice.disabled}>
-              {effortChoiceLabel(locale, choice)}
-            </option>
-          ))}
-        </SelectField>
+            <SelectField
+              id={`${idPrefix}-reviewerReasoningEffort`}
+              label={translate(locale, 'settings.reviewerReasoningEffort.label')}
+              value={effort}
+              disabled={effortDisabled}
+              help={translate(locale, 'settings.reviewerReasoningEffort.help')}
+              helpId={`${idPrefix}-reviewerReasoningEffort-help`}
+              error={
+                effortErrorCode === null
+                  ? null
+                  : validationText(locale, 'reviewerReasoningEffort', effortErrorCode)
+              }
+              errorId={effortErrorId}
+              onChange={onEffortChange}
+            >
+              <option value="">
+                {translate(locale, 'settings.reviewerReasoningEffort.default')}
+              </option>
+              {view.efforts.map((choice) => (
+                <option key={choice.value} value={choice.value} disabled={choice.disabled}>
+                  {effortChoiceLabel(locale, choice)}
+                </option>
+              ))}
+            </SelectField>
+          </>
+        )}
       </div>
     </section>
   )

@@ -5,7 +5,12 @@
  * 不包含提示词、原始模型回复、推理内容、工具轨迹或原始异常文本。
  */
 
-import type { FailurePolicy, ReviewerReasonLanguage, Settings } from './settings.js'
+import type {
+  FailurePolicy,
+  ReviewerDenyPolicy,
+  ReviewerReasonLanguage,
+  Settings,
+} from './settings.js'
 import { USAGE_FIELDS, type UsageRound, type UsageSummary } from './usage.js'
 
 export type HistoryStatus = 'reviewing' | 'delegated' | 'settled'
@@ -57,6 +62,8 @@ export interface HistoryConfig {
   reviewerReasonLanguage: ReviewerReasonLanguage
   reviewerTimeoutMs: number
   failurePolicy: FailurePolicy
+  /** 旧记录没有该字段；新记录记录拒绝处理策略。 */
+  reviewerDenyPolicy?: ReviewerDenyPolicy
 }
 
 /** 送审证据的统计摘要，不复制用户消息、工具参数或文件内容。 */
@@ -251,6 +258,7 @@ type HistoryConfigSource = Pick<
   | 'reviewerReasonLanguage'
   | 'reviewerTimeoutMs'
   | 'failurePolicy'
+  | 'reviewerDenyPolicy'
 >
 
 /** 与核心证据结构兼容的最小只读形状，用于提取统计而不复制正文。 */
@@ -369,6 +377,7 @@ function copyConfig(value: HistoryConfig | null): HistoryConfig | null {
   const reviewerReasonLanguage = value.reviewerReasonLanguage
   const reviewerTimeoutMs = value.reviewerTimeoutMs
   const failurePolicy = value.failurePolicy
+  const reviewerDenyPolicy = value.reviewerDenyPolicy
   if (
     !isFiniteNumber(recentUserMessages) ||
     !isFiniteNumber(recentToolCalls) ||
@@ -379,11 +388,14 @@ function copyConfig(value: HistoryConfig | null): HistoryConfig | null {
       reviewerReasonLanguage !== 'zh' &&
       reviewerReasonLanguage !== 'en') ||
     !isFiniteNumber(reviewerTimeoutMs) ||
-    (failurePolicy !== 'ask-human' && failurePolicy !== 'deny')
+    (failurePolicy !== 'ask-human' && failurePolicy !== 'deny') ||
+    (reviewerDenyPolicy !== undefined &&
+      reviewerDenyPolicy !== 'deny' &&
+      reviewerDenyPolicy !== 'ask-human')
   ) {
     return null
   }
-  return {
+  const config: HistoryConfig = {
     recentUserMessages,
     recentToolCalls,
     maxUserMessageChars,
@@ -393,6 +405,8 @@ function copyConfig(value: HistoryConfig | null): HistoryConfig | null {
     reviewerTimeoutMs,
     failurePolicy,
   }
+  if (reviewerDenyPolicy !== undefined) config.reviewerDenyPolicy = reviewerDenyPolicy
+  return config
 }
 
 function copyEvidenceSnapshot(value: HistoryEvidence | null): HistoryEvidence | null {
@@ -661,6 +675,7 @@ export function historyConfig(settings: HistoryConfigSource): HistoryConfig {
     reviewerReasonLanguage: settings.reviewerReasonLanguage,
     reviewerTimeoutMs: settings.reviewerTimeoutMs,
     failurePolicy: settings.failurePolicy,
+    reviewerDenyPolicy: settings.reviewerDenyPolicy,
   }
 }
 

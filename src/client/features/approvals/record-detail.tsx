@@ -497,6 +497,18 @@ export function RecordDetail(props: RecordDetailProps): ReactElement {
                   )}
                 </dd>
               </div>
+              {config.reviewerDenyPolicy !== undefined ? (
+                <div>
+                  <dt>{t('settings.reviewerDenyPolicy.label')}</dt>
+                  <dd>
+                    {t(
+                      config.reviewerDenyPolicy === 'ask-human'
+                        ? 'settings.reviewerDenyPolicy.askHuman'
+                        : 'settings.reviewerDenyPolicy.deny',
+                    )}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
           </div>
         ) : null}

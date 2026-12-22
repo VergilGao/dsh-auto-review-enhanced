@@ -186,10 +186,8 @@ describe('locale resources', () => {
 
   it('documents policy only for started reviews, post-limit tool requests and always-human preflight', () => {
     const enHelp = (messages.en['settings.failurePolicy.help'] ?? '').toLowerCase()
-    const enApproval = (messages.en['settings.approval.description'] ?? '').toLowerCase()
     const zhHelp = messages.zh['settings.failurePolicy.help'] ?? ''
-    const zhApproval = messages.zh['settings.approval.description'] ?? ''
-    for (const text of [enHelp, enApproval]) {
+    for (const text of [enHelp]) {
       expect(text).toMatch(/incomplete or unavailable reviewer routes? always (?:ask|asks) a human/)
       expect(text).toMatch(/not affected by (?:this |the )?policy/)
       expect(text).toContain(
@@ -199,7 +197,7 @@ describe('locale resources', () => {
       expect(text).not.toContain('reaching the investigation-round limit')
       expect(text).not.toContain('reaching the investigation round limit')
     }
-    for (const text of [zhHelp, zhApproval]) {
+    for (const text of [zhHelp]) {
       expect(text).toMatch(/路由不完整或模型不可用[^。]*始终转人工/)
       expect(text).toContain('不受失败策略影响')
       expect(text).toContain('达到调查轮次上限后再次请求执行工具')
@@ -231,22 +229,16 @@ describe('locale resources', () => {
 
   it('describes historyLimit as a view bound with physical pruning on the next write', () => {
     const enHelp = (messages.en['settings.historyLimit.help'] ?? '').toLowerCase()
-    const enDescription = (messages.en['settings.history.description'] ?? '').toLowerCase()
     const zhHelp = messages.zh['settings.historyLimit.help'] ?? ''
-    const zhDescription = messages.zh['settings.history.description'] ?? ''
     expect(enHelp).toContain('history view shows only the newest records up to the limit')
     expect(enHelp).toContain('physically pruned on the next history write for that session')
     expect(enHelp).toContain('raising the limit before that write can make them visible again')
     expect(enHelp).toContain('records already pruned cannot be restored')
-    expect(enDescription).toContain('hides records beyond the current limit immediately')
-    expect(enDescription).toContain('permanently pruned on the next history write')
     expect(zhHelp).toContain('只显示上限内的最新记录')
     expect(zhHelp).toContain('下一次写入历史时被物理清理')
     expect(zhHelp).toContain('尚未清理的记录可以重新显示')
     expect(zhHelp).toContain('已被清理的记录无法恢复')
-    expect(zhDescription).toContain('立即从审批历史中隐藏')
-    expect(zhDescription).toContain('下一次写入历史时被物理清理')
-    for (const text of [enHelp, enDescription, zhHelp, zhDescription]) {
+    for (const text of [enHelp, zhHelp]) {
       expect(text).not.toContain('lowering the limit permanently removes older records')
       expect(text).not.toContain('permanently removes older records')
       expect(text).not.toContain('oldest records are deleted past the limit')

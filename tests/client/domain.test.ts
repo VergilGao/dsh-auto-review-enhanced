@@ -220,6 +220,7 @@ describe('settings form domain model', () => {
       reviewerTimeoutMs: '60000',
       historyLimit: '256',
       failurePolicy: 'ask-human',
+      reviewerDenyPolicy: 'deny',
     })
     expect(Object.keys(draft)).toEqual([...SETTINGS_FIELDS])
   })
@@ -241,6 +242,7 @@ describe('settings form domain model', () => {
         reviewerTimeoutMs: 1500,
         historyLimit: '0300',
         failurePolicy: 'deny',
+        reviewerDenyPolicy: 'ask-human',
       }),
     ).toEqual({
       recentUserMessages: '4',
@@ -256,6 +258,7 @@ describe('settings form domain model', () => {
       reviewerTimeoutMs: '1500',
       historyLimit: '300',
       failurePolicy: 'deny',
+      reviewerDenyPolicy: 'ask-human',
     })
 
     const fallback = draftOf({
@@ -272,6 +275,7 @@ describe('settings form domain model', () => {
       reviewerTimeoutMs: '1e3',
       historyLimit: '9007199254740993',
       failurePolicy: 'allow',
+      reviewerDenyPolicy: 'allow',
     })
     expect(fallback).toEqual(draftOf(DEFAULTS))
   })
@@ -387,6 +391,7 @@ describe('settings form domain model', () => {
       ['reviewerRouteMode', 'automatic'],
       ['reviewerReasonLanguage', 'fr'],
       ['failurePolicy', 'allow'],
+      ['reviewerDenyPolicy', 'allow'],
       ['reviewerRouteMode', 1],
       ['reviewerProvider', 123],
       ['reviewerModel', null],
@@ -404,6 +409,9 @@ describe('settings form domain model', () => {
     }
     for (const value of ['ask-human', 'deny']) {
       expect(validateDraft({ failurePolicy: value }).failurePolicy).toBeNull()
+    }
+    for (const value of ['deny', 'ask-human']) {
+      expect(validateDraft({ reviewerDenyPolicy: value }).reviewerDenyPolicy).toBeNull()
     }
   })
 
@@ -434,6 +442,7 @@ describe('settings form domain model', () => {
       reviewerRouteMode: 'follow',
       reviewerReasonLanguage: 'zh',
       failurePolicy: 'deny',
+      reviewerDenyPolicy: 'ask-human',
     })
     expect(operations).toEqual([
       { op: 'set', path: ['recentUserMessages'], value: 4 },
@@ -444,6 +453,7 @@ describe('settings form domain model', () => {
       { op: 'set', path: ['reviewerReasonLanguage'], value: 'zh' },
       { op: 'set', path: ['historyLimit'], value: 300 },
       { op: 'set', path: ['failurePolicy'], value: 'deny' },
+      { op: 'set', path: ['reviewerDenyPolicy'], value: 'ask-human' },
     ])
     for (const operation of operations) {
       expect(operation.op).toBe('set')
@@ -1025,6 +1035,15 @@ describe('history status, decider, delegation, and failure labels', () => {
     expect(historyStatusKey({ status: 'settled', outcome: 'allowed-once', decidedBy: 'human' })).toBe(
       'history.status.allowedHuman',
     )
+    const reviewedAllow = {
+      status: 'settled',
+      outcome: 'allowed-once',
+      decidedBy: 'human',
+      delegationReason: 'reviewer-denied',
+      verdict: { decision: 'deny', reason: 'reviewer concern' },
+    }
+    expect(historyStatusKey(reviewedAllow)).toBe('history.status.allowedHumanReview')
+    expect(historyStatusTone(reviewedAllow)).toBe('success')
     expect(historyStatusKey({ status: 'settled', outcome: 'allowed-once', decidedBy: null })).toBe(
       'history.status.allowedAuto',
     )
@@ -1042,6 +1061,21 @@ describe('history status, decider, delegation, and failure labels', () => {
       'history.status.deniedHuman',
     )
     expect(historyStatusTone({ status: 'settled', outcome: 'rejected', decidedBy: 'human' })).toBe('error')
+    const reviewedReject = {
+      status: 'settled',
+      outcome: 'rejected',
+      decidedBy: 'human',
+      delegationReason: 'reviewer-denied',
+      verdict: { decision: 'deny', reason: 'reviewer concern' },
+    }
+    expect(historyStatusKey(reviewedReject)).toBe('history.status.deniedHumanReview')
+    expect(historyStatusTone(reviewedReject)).toBe('error')
+    expect(
+      historyStatusKey({
+        ...reviewedReject,
+        delegationReason: 'invalidated',
+      }),
+    ).toBe('history.status.deniedHuman')
     expect(historyStatusKey({ status: 'settled', outcome: 'rejected', decidedBy: 'failure-policy' })).toBe(
       'history.status.deniedPolicy',
     )
@@ -1083,6 +1117,7 @@ describe('history status, decider, delegation, and failure labels', () => {
       ['invalidated', 'history.reason.invalidated'],
       ['review-failed', 'history.reason.reviewFailed'],
       ['invalid-verdict', 'history.reason.invalidVerdict'],
+      ['reviewer-denied', 'history.reason.reviewerDenied'],
     ]
     for (const [reason, key] of known) expect(historyDelegationKey(reason)).toBe(key)
     expect(new Set(known.map(([, key]) => key)).size).toBe(known.length)

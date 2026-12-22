@@ -517,7 +517,9 @@ describe('host controller lifecycle', () => {
     const feedback = await postExecute(harness, { callId: 'call-2' })
     expect(feedback.decision.kind).toBe('accept')
     const content = feedback.decision.content as Array<{ text?: string }>
-    expect(content[0]?.text).toContain('Automatic review denied this call')
+    expect(content[0]?.text).toContain(
+      'failure policy rejected this call without human review',
+    )
     expect(content[0]?.text).toContain('failurePolicy=deny')
     expect(harness.logs.some((line) => line.includes('approval history unavailable'))).toBe(true)
   })
@@ -697,8 +699,8 @@ describe('host approval boundary and feedback', () => {
     expect(block.decision.info).toEqual({ code: 'DENIED' })
     const feedback = block.decision.feedback as Array<{ type: string; text?: string }>
     expect(feedback[0]?.type).toBe('text')
-    expect(feedback[0]?.text).toContain('Automatic review denied this call')
-    expect(feedback[0]?.text).toContain('not a human rejection')
+    expect(feedback[0]?.text).toContain('reviewer model automatically denied this call')
+    expect(feedback[0]?.text).toContain('no human reviewed the denial')
     expect(feedback[0]?.text).toContain('Deleting the workspace is destructive.')
     expect(feedback[1]).toEqual({ type: 'text', text: 'native block feedback' })
     expect(nativeFeedback).toHaveLength(1)
@@ -735,7 +737,7 @@ describe('host approval boundary and feedback', () => {
     expect(nativeResult).toHaveLength(1)
   })
 
-  it('adds no notice for human rejection, cancellation or unavailability and only consumes automatic reasons once', async () => {
+  it('distinguishes direct human rejection and adds no notice for cancellation or unavailability', async () => {
     const harness = track(createHarness({ settings: { reviewerProvider: '', reviewerModel: '' } }))
     await controllerOf(harness).ready
 
@@ -746,8 +748,22 @@ describe('host approval boundary and feedback', () => {
       expect(human.next).toHaveBeenCalledTimes(1)
       const native = { kind: 'block', feedback: [{ type: 'text', text: 'native human feedback' }] }
       const result = await postExecute(harness, { callId, decision: native })
-      expect(result.decision).toBe(native)
-      expect(result.decision).toEqual(native)
+      if (outcome === 'rejected') {
+        expect(result.decision).not.toBe(native)
+        const feedback = result.decision.feedback as Array<{ type?: string; text?: string }>
+        expect(feedback).toHaveLength(2)
+        expect(feedback[0]?.text).toContain(
+          'human reviewer directly rejected this call',
+        )
+        expect(feedback[0]?.text).toContain('no reviewer-model denial')
+        expect(feedback[1]).toEqual({
+          type: 'text',
+          text: 'native human feedback',
+        })
+      } else {
+        expect(result.decision).toBe(native)
+        expect(result.decision).toEqual(native)
+      }
     }
     expect(harness.llmCalls).toHaveLength(0)
 
@@ -815,9 +831,14 @@ describe('host approval boundary and feedback', () => {
       delegationReason: 'review-failed',
     })
     const humanFeedback = await postExecute(harness, { callId: 'call-1' })
-    expect(humanFeedback.decision).toEqual({
-      kind: 'accept',
-      content: [{ type: 'text', text: 'native error content' }],
+    const humanContent = humanFeedback.decision.content as Array<{ type?: string; text?: string }>
+    expect(humanContent).toHaveLength(2)
+    expect(humanContent[0]?.text).toContain(
+      'human reviewer directly rejected this call',
+    )
+    expect(humanContent[1]).toEqual({
+      type: 'text',
+      text: 'native error content',
     })
 
     harness.configState.failurePolicy = 'deny'
@@ -832,8 +853,45 @@ describe('host approval boundary and feedback', () => {
     })
     const auto = await postExecute(harness, { callId: 'call-2' })
     const notice = (auto.decision.content as Array<{ text?: string }>)[0]
-    expect(notice?.text).toContain('Automatic review denied this call')
+    expect(notice?.text).toContain('failure policy rejected this call without human review')
     expect(notice?.text).toContain('failurePolicy=deny')
+  })
+
+  it('sends reviewer denials to human review when configured and distinguishes upheld denials', async () => {
+    const harness = track(createHarness({ settings: { reviewerDenyPolicy: 'ask-human' } }))
+    await controllerOf(harness).ready
+
+    harness.streams.push(verdictStream('deny', 'The reviewer believes this changes protected data.'))
+    const upheld = await requestApproval(harness, { callId: 'call-1' }, vi.fn(async () => 'rejected'))
+    expect(upheld.outcome).toBe('rejected')
+    expect(upheld.next).toHaveBeenCalledTimes(1)
+    expect(lastRecord(harness)).toMatchObject({
+      outcome: 'rejected',
+      decidedBy: 'human',
+      delegationReason: 'reviewer-denied',
+      verdict: { decision: 'deny', reason: 'The reviewer believes this changes protected data.' },
+    })
+    const feedback = await postExecute(harness, { callId: 'call-1' })
+    const notice = (feedback.decision.content as Array<{ text?: string }>)[0]
+    expect(notice?.text).toContain('reviewer model denied this call')
+    expect(notice?.text).toContain('a human reviewed that denial and still rejected it')
+    expect(notice?.text).toContain('The reviewer believes this changes protected data.')
+
+    harness.streams.push(verdictStream('deny', 'The reviewer was overly cautious.'))
+    const overridden = await requestApproval(harness, { callId: 'call-2' }, vi.fn(async () => 'allowed-once'))
+    expect(overridden.outcome).toBe('allowed-once')
+    expect(overridden.next).toHaveBeenCalledTimes(1)
+    expect(lastRecord(harness)).toMatchObject({
+      outcome: 'allowed-once',
+      decidedBy: 'human',
+      delegationReason: 'reviewer-denied',
+      verdict: { decision: 'deny', reason: 'The reviewer was overly cautious.' },
+    })
+    const allowedFeedback = await postExecute(harness, { callId: 'call-2' })
+    expect(allowedFeedback.decision).toEqual({
+      kind: 'accept',
+      content: [{ type: 'text', text: 'native error content' }],
+    })
   })
 
   it('delegates unavailable reviewer routes to a human regardless of failurePolicy', async () => {
@@ -853,10 +911,11 @@ describe('host approval boundary and feedback', () => {
       delegationReason: 'reviewer-model-unavailable',
     })
     const feedback = await postExecute(harness, { callId: 'call-1' })
-    expect(feedback.decision).toEqual({
-      kind: 'accept',
-      content: [{ type: 'text', text: 'native error content' }],
-    })
+    const content = feedback.decision.content as Array<{ type?: string; text?: string }>
+    expect(feedback.decision.kind).toBe('accept')
+    expect(content).toHaveLength(2)
+    expect(content[0]?.text).toContain('human reviewer directly rejected this call')
+    expect(content[1]).toEqual({ type: 'text', text: 'native error content' })
   })
 
   it('cancels an already aborted approval without calling the reviewer or the human answerer', async () => {

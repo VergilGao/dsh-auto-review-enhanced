@@ -65,6 +65,7 @@ const CONFIG_FIELDS = [
   'reviewerReasonLanguage',
   'reviewerTimeoutMs',
   'failurePolicy',
+  'reviewerDenyPolicy',
 ] as const satisfies readonly (keyof HistoryConfig)[]
 const EVIDENCE_FIELDS = ['userMessages', 'toolCalls', 'pendingArgsChars', 'truncated'] as const
 
@@ -95,6 +96,7 @@ function customSettings(overrides: Record<string, unknown> = {}): Settings {
     reviewerTimeoutMs: 30_000,
     historyLimit: 42,
     failurePolicy: 'deny',
+    reviewerDenyPolicy: 'ask-human',
     ...overrides,
   })
 }
@@ -360,6 +362,7 @@ describe('immutable history record updates', () => {
     model.model = 'mutated'
     model.provider = 'mutated'
     config.failurePolicy = 'ask-human'
+    config.reviewerDenyPolicy = 'deny'
     config.recentUserMessages = 99
     evidence.truncated = true
     evidence.userMessages = 99
@@ -420,6 +423,7 @@ describe('history snapshots for model, configuration, evidence, and outcomes', (
       reviewerReasonLanguage: 'zh',
       reviewerTimeoutMs: 30_000,
       failurePolicy: 'deny',
+      reviewerDenyPolicy: 'ask-human',
     })
     expect(Object.keys(config)).toEqual(CONFIG_FIELDS)
     expect('historyLimit' in config).toBe(false)
@@ -431,6 +435,26 @@ describe('history snapshots for model, configuration, evidence, and outcomes', (
     const lowerLimit = customSettings({ historyLimit: 7 })
     expect(historyConfig(lowerLimit)).toEqual(config)
     expect(historyConfig(settings)).not.toBe(config)
+  })
+
+  it('keeps legacy config snapshots without reviewerDenyPolicy and rejects invalid values', () => {
+    const settings = customSettings()
+    const modern = historyConfig(settings)
+    const legacy = Object.fromEntries(
+      Object.entries(modern).filter(([key]) => key !== 'reviewerDenyPolicy'),
+    )
+    const record = updateHistoryRecord(makeRecord('legacy-config', 1000), {
+      config: legacy as unknown as HistoryConfig,
+    })
+    expect(record.config).toEqual(legacy)
+    expect(Object.keys(record.config ?? {})).toEqual(
+      CONFIG_FIELDS.filter((field) => field !== 'reviewerDenyPolicy'),
+    )
+
+    const invalid = updateHistoryRecord(makeRecord('bad-policy', 1000), {
+      config: { ...modern, reviewerDenyPolicy: 'allow' } as unknown as HistoryConfig,
+    })
+    expect(invalid.config).toBeNull()
   })
 
   it('summarizes evidence counts, pending argument length, and truncation without copying evidence text', () => {

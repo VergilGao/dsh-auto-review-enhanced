@@ -74,17 +74,29 @@ export function historyStatusKey(record: unknown): string {
   if (record.status === 'delegated') return 'history.status.delegated'
   if (record.status === 'reviewing') return 'history.status.reviewing'
   if (record.outcome === 'allowed-once') {
-    return record.decidedBy === 'human'
-      ? 'history.status.allowedHuman'
-      : 'history.status.allowedAuto'
+    if (record.decidedBy === 'human') {
+      return isReviewerDenialReview(record)
+        ? 'history.status.allowedHumanReview'
+        : 'history.status.allowedHuman'
+    }
+    return 'history.status.allowedAuto'
   }
   if (record.outcome === 'rejected') {
-    if (record.decidedBy === 'human') return 'history.status.deniedHuman'
+    if (record.decidedBy === 'human') {
+      return isReviewerDenialReview(record)
+        ? 'history.status.deniedHumanReview'
+        : 'history.status.deniedHuman'
+    }
     if (record.decidedBy === 'failure-policy') return 'history.status.deniedPolicy'
     return 'history.status.deniedAuto'
   }
   if (record.outcome === 'cancelled') return 'history.status.cancelled'
   return 'history.status.unavailable'
+}
+
+function isReviewerDenialReview(record: Record<string, unknown>): boolean {
+  const verdict = isRecord(record.verdict) ? record.verdict : undefined
+  return record.delegationReason === 'reviewer-denied' && verdict?.decision === 'deny'
 }
 
 /** 与 historyStatusKey 一一对应的语气，用于界面样式分支。 */
@@ -93,6 +105,7 @@ export function historyStatusTone(record: unknown): HistoryStatusTone {
   switch (key) {
     case 'history.status.allowedAuto':
     case 'history.status.allowedHuman':
+    case 'history.status.allowedHumanReview':
       return 'success'
     case 'history.status.delegated':
       return 'warn'
@@ -114,6 +127,7 @@ const DELEGATION_KEYS: Readonly<Record<string, string>> = Object.freeze({
   invalidated: 'history.reason.invalidated',
   'review-failed': 'history.reason.reviewFailed',
   'invalid-verdict': 'history.reason.invalidVerdict',
+  'reviewer-denied': 'history.reason.reviewerDenied',
 })
 
 /**

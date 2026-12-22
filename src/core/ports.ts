@@ -131,6 +131,18 @@ export interface ReviewerSessionPort {
 /** 审批结果，与人工审批 `next()` 的返回值同型。 */
 export type ApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
 
+export type DenialNoticeKind =
+  | 'human-direct'
+  | 'reviewer-auto'
+  | 'reviewer-human'
+  | 'failure-policy'
+
+/** 一次性工具错误反馈：区分直接人工拒绝、模型自动拒绝、人工复核维持拒绝和失败策略拒绝。 */
+export interface DenialNotice {
+  kind: DenialNoticeKind
+  reason?: string
+}
+
 /** 审查证据构建所需的上下文；由审批适配器确保工作目录并抓取事件快照。 */
 export interface ApprovalEvidenceContext {
   cwd: string

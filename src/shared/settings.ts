@@ -5,6 +5,7 @@
 
 export type ReviewerRouteMode = 'specific' | 'follow'
 export type FailurePolicy = 'ask-human' | 'deny'
+export type ReviewerDenyPolicy = 'deny' | 'ask-human'
 export type ReviewerReasonLanguage = 'auto' | 'zh' | 'en'
 
 /** 一次审查使用的模型路由；空字符串表示该字段未配置，绝不自动回退。 */
@@ -28,6 +29,7 @@ export interface Settings {
   reviewerTimeoutMs: number
   historyLimit: number
   failurePolicy: FailurePolicy
+  reviewerDenyPolicy: ReviewerDenyPolicy
 }
 
 /** 七个有界整数设置的范围；上下限都包含在合法范围内。 */
@@ -60,6 +62,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   reviewerTimeoutMs: 60000,
   historyLimit: 256,
   failurePolicy: 'ask-human',
+  reviewerDenyPolicy: 'deny',
 })
 
 /**
@@ -80,6 +83,7 @@ export const SETTINGS_FIELDS = Object.freeze([
   'reviewerTimeoutMs',
   'historyLimit',
   'failurePolicy',
+  'reviewerDenyPolicy',
 ] as const)
 
 export type SettingsField = (typeof SETTINGS_FIELDS)[number]
@@ -175,6 +179,13 @@ export function validateSettings(raw: unknown): Settings {
     ['ask-human', 'deny'] as const,
     'ask-human or deny',
   )
+  const reviewerDenyPolicy = enumField(
+    'reviewerDenyPolicy',
+    input.reviewerDenyPolicy,
+    DEFAULTS.reviewerDenyPolicy,
+    ['deny', 'ask-human'] as const,
+    'deny or ask-human',
+  )
 
   return {
     recentUserMessages,
@@ -190,12 +201,13 @@ export function validateSettings(raw: unknown): Settings {
     reviewerTimeoutMs,
     historyLimit,
     failurePolicy,
+    reviewerDenyPolicy,
   }
 }
 
 /**
  * 审查配置指纹：先按 validateSettings 规范化，再排除仅影响保留容量的
- * historyLimit。其余十二个字段任一变化都必须改变指纹，使进行中的结论失效。
+ * historyLimit。其余十三个字段任一变化都必须改变指纹，使进行中的结论失效。
  */
 export function settingsKey(settings: Settings): string {
   const normalized = validateSettings(settings)

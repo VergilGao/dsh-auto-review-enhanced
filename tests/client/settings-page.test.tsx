@@ -56,7 +56,7 @@ const BASE_MESSAGES: Readonly<Record<string, string>> = {
   'settings.reviewerRouteMode.specific': 'Use a separate reviewer model',
   'settings.reviewerRouteMode.follow': 'Same as current model',
   'settings.reviewerRouteMode.followHelp':
-    'Uses the current session provider, model, and reasoning effort. The separate reviewer configuration below is kept but inactive.',
+    'Uses the current session provider, model, and reasoning effort. Independent reviewer settings are retained and reappear when you switch back to a separate reviewer model.',
   'settings.reviewerProvider.label': 'Provider',
   'settings.reviewerModel.label': 'Model',
   'settings.reviewerReasoningEffort.label': 'Reasoning effort (optional)',
@@ -78,7 +78,7 @@ const BASE_MESSAGES: Readonly<Record<string, string>> = {
 
   'settings.config.title': 'Review configuration',
   'settings.config.description':
-    'Controls the read-only investigation rounds and suggests which language the reviewer should use for its rationale.',
+    'Configure read-only investigation rounds, timeout, rejection handling, and history retention.',
   'settings.reviewerMaxRounds.label': 'Read-only investigation rounds',
   'settings.reviewerMaxRounds.help':
     'Default 8, range 1–32. Format-correction requests do not consume investigation rounds and share the overall timeout.',
@@ -89,9 +89,6 @@ const BASE_MESSAGES: Readonly<Record<string, string>> = {
   'settings.reviewerReasonLanguage.help':
     'A language suggestion for the rationale. Auto follows the saved DSH locale or system language; choose Simplified Chinese explicitly for a stable Chinese rationale.',
 
-  'settings.approval.title': 'Approval and failure policy',
-  'settings.approval.description':
-    'Timeouts, model or tool failures, reaching the investigation-round limit, and invalid verdicts follow the failure policy; incomplete or unavailable reviewer routes always ask a human. Switching presets, changing this configuration, or unloading during review also sends the call to human approval.',
   'settings.reviewerTimeoutMs.label': 'Review timeout (ms)',
   'settings.reviewerTimeoutMs.help':
     '1,000–300,000 ms, including investigation, format correction, and verdict',
@@ -99,14 +96,16 @@ const BASE_MESSAGES: Readonly<Record<string, string>> = {
   'settings.failurePolicy.askHuman': 'Ask a human (default)',
   'settings.failurePolicy.deny': 'Reject directly (skip human)',
   'settings.failurePolicy.help':
-    'Applies only to failures after review starts; incomplete or unavailable routes always ask a human and are not governed by this policy.',
+    'Applies only to failures after review starts; incomplete or unavailable routes always ask a human and are not governed by this policy. Switching presets, changing this configuration, or unloading during review also sends the call to a human.',
+  'settings.reviewerDenyPolicy.label': 'When the reviewer denies',
+  'settings.reviewerDenyPolicy.deny': 'Reject directly (default)',
+  'settings.reviewerDenyPolicy.askHuman': 'Send to human review',
+  'settings.reviewerDenyPolicy.help':
+    'When the reviewer model denies a call, reject it directly by default. Send to human review lets a human decide whether to allow it. If the human also rejects it, feedback distinguishes a reviewer denial upheld on human review.',
 
-  'settings.history.title': 'Approval history',
-  'settings.history.description':
-    'Each session keeps its recent approval records separately. Lowering the limit permanently removes older records.',
   'settings.historyLimit.label': 'Maximum approval history records per session',
   'settings.historyLimit.help':
-    'Default 256, range 1–5,000. Oldest records are deleted past the limit; increasing it does not restore deleted records.',
+    'Default 256, range 1–5,000. The history view shows only the newest records up to the limit. Older stored records are physically pruned on the next history write for that session.',
 
   'settings.error.integer': 'Must be a whole number.',
   'settings.error.range': 'Must be between {min} and {max}.',
@@ -371,6 +370,7 @@ describe('SettingsPage states and layout', () => {
     expect(userMessages).toHaveValue(DEFAULTS.recentUserMessages)
     expect(selectByLabel(BASE_MESSAGES['settings.reviewerProvider.label'] as string)).toBeDisabled()
     expect(selectByLabel(BASE_MESSAGES['settings.failurePolicy.label'] as string)).toBeDisabled()
+    expect(selectByLabel(BASE_MESSAGES['settings.reviewerDenyPolicy.label'] as string)).toBeDisabled()
     expect(screen.getByText('Configuration is read-only.')).toBeInTheDocument()
 
     const save = screen.getByRole('button', { name: 'Save settings' })
@@ -420,8 +420,6 @@ describe('SettingsPage states and layout', () => {
       BASE_MESSAGES['settings.reviewer.title'],
       BASE_MESSAGES['settings.evidence.title'],
       BASE_MESSAGES['settings.config.title'],
-      BASE_MESSAGES['settings.approval.title'],
-      BASE_MESSAGES['settings.history.title'],
     ])
 
     for (const field of Object.keys(SETTINGS_LIMITS) as (keyof typeof SETTINGS_LIMITS)[]) {
@@ -440,6 +438,9 @@ describe('SettingsPage states and layout', () => {
     ).toHaveValue(DEFAULTS.reviewerReasonLanguage)
     expect(selectByLabel(BASE_MESSAGES['settings.failurePolicy.label'] as string)).toHaveValue(
       DEFAULTS.failurePolicy,
+    )
+    expect(selectByLabel(BASE_MESSAGES['settings.reviewerDenyPolicy.label'] as string)).toHaveValue(
+      DEFAULTS.reviewerDenyPolicy,
     )
     expect(screen.getByRole('button', { name: 'Save settings' })).toBeEnabled()
   })
@@ -463,18 +464,53 @@ describe('SettingsPage states and layout', () => {
     const text = visibleSettingsText(container)
     expect(text).not.toMatch(/\(n\)|\(m\)/)
     expect(text).not.toMatch(
-      /recentUserMessages|recentToolCalls|maxUserMessageChars|maxToolCallSummaryChars|reviewerMaxRounds|reviewerTimeoutMs|historyLimit|reviewerRouteMode|reviewerReasoningEffort|reviewerReasonLanguage|failurePolicy|reviewerProvider|reviewerModel/,
+      /recentUserMessages|recentToolCalls|maxUserMessageChars|maxToolCallSummaryChars|reviewerMaxRounds|reviewerTimeoutMs|historyLimit|reviewerRouteMode|reviewerReasoningEffort|reviewerReasonLanguage|failurePolicy|reviewerDenyPolicy|reviewerProvider|reviewerModel/,
     )
     expect(screen.getByText('0–20 条；只统计真实用户')).toBeInTheDocument()
     expect(screen.getByText('0–20 条；不含当前待审调用')).toBeInTheDocument()
   })
 
-  it('renders the failure-policy help so precheck/unavailable routes stay with humans', () => {
+  it('renders one merged review configuration with paired rows and a concise description', () => {
     const form = createFakeForm(readySnapshot(makeSettings(), 1))
     renderPage({ settingsForm: form.port, modelCatalog: { list: neverCatalog() } })
+    const heading = screen.getByRole('heading', {
+      name: BASE_MESSAGES['settings.config.title'] as string,
+    })
+    const section = heading.closest('section')
+    expect(section).not.toBeNull()
+    expect(section?.querySelector('.war-settings-desc')).toHaveTextContent(
+      BASE_MESSAGES['settings.config.description'] as string,
+    )
+    const fields = Array.from(section?.querySelectorAll('.war-settings-grid > .war-field') ?? [])
+    expect(fields).toHaveLength(6)
+    expect(fields.map((field) => field.querySelector('input,select')?.id)).toEqual([
+      expect.stringMatching(/-reviewerMaxRounds$/),
+      expect.stringMatching(/-reviewerReasonLanguage$/),
+      expect.stringMatching(/-reviewerTimeoutMs$/),
+      expect.stringMatching(/-historyLimit$/),
+      expect.stringMatching(/-failurePolicy$/),
+      expect.stringMatching(/-reviewerDenyPolicy$/),
+    ])
+    expect(screen.getByText(BASE_MESSAGES['settings.reviewerTimeoutMs.help'] as string)).toBeVisible()
+    expect(screen.getByText(BASE_MESSAGES['settings.historyLimit.help'] as string)).toBeVisible()
     expect(screen.getByText(BASE_MESSAGES['settings.failurePolicy.help'] as string)).toBeVisible()
-    expect(screen.getByText(BASE_MESSAGES['settings.approval.description'] as string)).toHaveTextContent(
-      /incomplete or unavailable reviewer routes always ask a human/,
+    expect(
+      screen.getByText(BASE_MESSAGES['settings.reviewerDenyPolicy.help'] as string),
+    ).toBeVisible()
+  })
+
+  it('saves the reviewer-denial policy as a single canonical operation', async () => {
+    const form = createFakeForm(readySnapshot(makeSettings(), 7))
+    renderPage({ settingsForm: form.port, modelCatalog: { list: neverCatalog() } })
+    const select = selectByLabel(BASE_MESSAGES['settings.reviewerDenyPolicy.label'] as string)
+    expect(select).toHaveValue('deny')
+    fireEvent.change(select, { target: { value: 'ask-human' } })
+    expect(select).toHaveValue('ask-human')
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => expect(form.mutate).toHaveBeenCalledTimes(1))
+    expect(form.mutate).toHaveBeenCalledWith(
+      [{ op: 'set', path: ['reviewerDenyPolicy'], value: 'ask-human' }],
+      7,
     )
   })
 })
@@ -523,8 +559,9 @@ describe('SettingsPage validation and reviewer fields', () => {
     const pairText = BASE_MESSAGES['settings.error.reviewerPair'] as string
 
     expect(provider.closest('.war-field')).toHaveClass('war-field-wide')
-    expect(model.closest('.war-field')).toHaveClass('war-field-wide')
+    expect(model.closest('.war-field')).not.toHaveClass('war-field-wide')
     expect(effort.closest('.war-field')).not.toHaveClass('war-field-wide')
+    expect(model.closest('.war-field')?.nextElementSibling).toBe(effort.closest('.war-field'))
     expect(model).toBeDisabled()
     fireEvent.change(provider, { target: { value: 'acme' } })
     expect(provider).toHaveValue('acme')
@@ -621,7 +658,7 @@ describe('SettingsPage validation and reviewer fields', () => {
     expect(screen.queryByText(BASE_MESSAGES['settings.error.reviewerPair'] as string)).toBeNull()
   })
 
-  it('follow mode disables independent reviewer fields while retaining values, and specific restores them', async () => {
+  it('hides independent reviewer fields in follow mode while retaining values, and specific restores them', async () => {
     const form = createFakeForm(
       readySnapshot(
         makeSettings({
@@ -638,34 +675,61 @@ describe('SettingsPage validation and reviewer fields', () => {
     const route = selectByLabel(BASE_MESSAGES['settings.reviewerRouteMode.label'] as string)
     const provider = selectByLabel(BASE_MESSAGES['settings.reviewerProvider.label'] as string)
     const model = selectByLabel(BASE_MESSAGES['settings.reviewerModel.label'] as string)
-    const effort = selectByLabel(
-      BASE_MESSAGES['settings.reviewerReasoningEffort.label'] as string,
-    )
     expect(provider).toBeEnabled()
     expect(model).toBeEnabled()
 
     fireEvent.change(route, { target: { value: 'follow' } })
     expect(route).toHaveValue('follow')
-    expect(provider).toBeDisabled()
-    expect(model).toBeDisabled()
-    expect(effort).toBeDisabled()
-    expect(provider).toHaveValue('acme')
-    expect(model).toHaveValue('acme-fast')
-    expect(effort).toHaveValue('high')
+    expect(screen.queryByLabelText(BASE_MESSAGES['settings.reviewerProvider.label'] as string)).toBeNull()
+    expect(screen.queryByLabelText(BASE_MESSAGES['settings.reviewerModel.label'] as string)).toBeNull()
+    expect(
+      screen.queryByLabelText(BASE_MESSAGES['settings.reviewerReasoningEffort.label'] as string),
+    ).toBeNull()
     expect(
       screen.getByText(BASE_MESSAGES['settings.reviewerRouteMode.followHelp'] as string),
     ).toBeVisible()
 
     fireEvent.change(route, { target: { value: 'specific' } })
-    expect(provider).toBeEnabled()
-    expect(model).toBeEnabled()
-    expect(effort).toBeEnabled()
-    expect(provider).toHaveValue('acme')
-    expect(model).toHaveValue('acme-fast')
-    expect(effort).toHaveValue('high')
+    const restoredProvider = selectByLabel(BASE_MESSAGES['settings.reviewerProvider.label'] as string)
+    const restoredModel = selectByLabel(BASE_MESSAGES['settings.reviewerModel.label'] as string)
+    const restoredEffort = selectByLabel(
+      BASE_MESSAGES['settings.reviewerReasoningEffort.label'] as string,
+    )
+    expect(restoredProvider).toBeEnabled()
+    expect(restoredModel).toBeEnabled()
+    expect(restoredEffort).toBeEnabled()
+    expect(restoredProvider).toHaveValue('acme')
+    expect(restoredModel).toHaveValue('acme-fast')
+    expect(restoredEffort).toHaveValue('high')
     expect(
       screen.queryByText(BASE_MESSAGES['settings.reviewerRouteMode.followHelp'] as string),
     ).toBeNull()
+  })
+
+  it('hides independent reviewer fields when the initial snapshot already follows the current model', () => {
+    const form = createFakeForm(
+      readySnapshot(
+        makeSettings({
+          reviewerProvider: 'acme',
+          reviewerModel: 'acme-fast',
+          reviewerReasoningEffort: 'high',
+          reviewerRouteMode: 'follow',
+        }),
+        1,
+      ),
+    )
+    renderPage({ settingsForm: form.port, modelCatalog: { list: createCatalog() } })
+    expect(selectByLabel(BASE_MESSAGES['settings.reviewerRouteMode.label'] as string)).toHaveValue(
+      'follow',
+    )
+    expect(screen.queryByLabelText(BASE_MESSAGES['settings.reviewerProvider.label'] as string)).toBeNull()
+    expect(screen.queryByLabelText(BASE_MESSAGES['settings.reviewerModel.label'] as string)).toBeNull()
+    expect(
+      screen.queryByLabelText(BASE_MESSAGES['settings.reviewerReasoningEffort.label'] as string),
+    ).toBeNull()
+    expect(
+      screen.getByText(BASE_MESSAGES['settings.reviewerRouteMode.followHelp'] as string),
+    ).toBeVisible()
   })
 
   it('shows catalog loading then enables real options and effort choices when loaded', async () => {

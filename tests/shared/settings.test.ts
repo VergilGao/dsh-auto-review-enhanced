@@ -18,6 +18,7 @@ import {
   validateHistoryLimit,
   validateSettings,
   type FailurePolicy,
+  type ReviewerDenyPolicy,
   type ReviewerReasonLanguage,
   type ReviewerRoute,
   type ReviewerRouteMode,
@@ -38,6 +39,7 @@ const FIELD_ORDER = [
   'reviewerTimeoutMs',
   'historyLimit',
   'failurePolicy',
+  'reviewerDenyPolicy',
 ] as const satisfies readonly (keyof Settings)[]
 
 const NUMERIC_FIELDS = [
@@ -65,6 +67,7 @@ function lowBoundarySettings(): Settings {
     reviewerTimeoutMs: 1000,
     historyLimit: 1,
     failurePolicy: 'deny',
+    reviewerDenyPolicy: 'ask-human',
   }
 }
 
@@ -83,7 +86,7 @@ describe('identity', () => {
 })
 
 describe('settings defaults, ranges, and field order', () => {
-  it('defines the thirteen fields in their fixed order', () => {
+  it('defines the fourteen fields in their fixed order', () => {
     expect(SETTINGS_FIELDS).toEqual(FIELD_ORDER)
     expect(Object.keys(DEFAULTS)).toEqual(FIELD_ORDER)
     expect(Object.isFrozen(SETTINGS_FIELDS)).toBe(true)
@@ -105,6 +108,7 @@ describe('settings defaults, ranges, and field order', () => {
       reviewerTimeoutMs: 60000,
       historyLimit: 256,
       failurePolicy: 'ask-human',
+      reviewerDenyPolicy: 'deny',
     })
     expect(validateSettings({})).toEqual(DEFAULTS)
     expect(validateSettings(undefined)).toEqual(DEFAULTS)
@@ -146,6 +150,7 @@ describe('settings defaults, ranges, and field order', () => {
       reviewerTimeoutMs: 300000,
       historyLimit: 5000,
       failurePolicy: 'deny',
+      reviewerDenyPolicy: 'ask-human',
     })
     expect(high).toEqual({
       ...lowBoundarySettings(),
@@ -248,7 +253,7 @@ describe('validateSettings strings, pairs, and enums', () => {
         expect(() => validateSettings({ [field]: value })).toThrow(field)
       }
     }
-    for (const field of ['reviewerRouteMode', 'reviewerReasonLanguage', 'failurePolicy'] as const) {
+    for (const field of ['reviewerRouteMode', 'reviewerReasonLanguage', 'failurePolicy', 'reviewerDenyPolicy'] as const) {
       for (const value of [1, null, true, {}, []]) {
         expect(() => validateSettings({ [field]: value })).toThrowError(TypeError)
         expect(() => validateSettings({ [field]: value })).toThrow(field)
@@ -266,6 +271,9 @@ describe('validateSettings strings, pairs, and enums', () => {
     for (const failurePolicy of ['ask-human', 'deny'] as const satisfies readonly FailurePolicy[]) {
       expect(validateSettings({ failurePolicy }).failurePolicy).toBe(failurePolicy)
     }
+    for (const reviewerDenyPolicy of ['deny', 'ask-human'] as const satisfies readonly ReviewerDenyPolicy[]) {
+      expect(validateSettings({ reviewerDenyPolicy }).reviewerDenyPolicy).toBe(reviewerDenyPolicy)
+    }
 
     for (const value of ['auto', 'independent', 'SPECIFIC', ' follow ', '', 'unknown']) {
       expect(() => validateSettings({ reviewerRouteMode: value })).toThrow(/reviewerRouteMode/)
@@ -275,6 +283,9 @@ describe('validateSettings strings, pairs, and enums', () => {
     }
     for (const value of ['allow', 'DENY', ' deny ', '', 'unknown']) {
       expect(() => validateSettings({ failurePolicy: value })).toThrow(/failurePolicy/)
+    }
+    for (const value of ['allow', 'reject', ' deny ', '', 'unknown']) {
+      expect(() => validateSettings({ reviewerDenyPolicy: value })).toThrow(/reviewerDenyPolicy/)
     }
   })
 
@@ -327,13 +338,14 @@ describe('settingsKey', () => {
       validateSettings({ reviewerMaxRounds: 9 }),
       validateSettings({ reviewerTimeoutMs: 59999 }),
       validateSettings({ failurePolicy: 'deny' }),
+      validateSettings({ reviewerDenyPolicy: 'ask-human' }),
     ]
     const keys = new Set(variants.map((variant) => settingsKey(variant)))
     expect(keys.size).toBe(variants.length)
     for (const variant of variants) expect(settingsKey(variant)).not.toBe(settingsKey(base))
   })
 
-  it('serializes only the twelve security-relevant fields in canonical order', () => {
+  it('serializes only the thirteen security-relevant fields in canonical order', () => {
     const key = settingsKey(validateSettings({ historyLimit: 17, recentUserMessages: 2 }))
     expect(key).not.toContain('historyLimit')
     const parsed = JSON.parse(key) as Record<string, unknown>
@@ -341,6 +353,7 @@ describe('settingsKey', () => {
     expect(parsed.recentUserMessages).toBe(2)
     expect(parsed.reviewerRouteMode).toBe('specific')
     expect(parsed.failurePolicy).toBe('ask-human')
+    expect(parsed.reviewerDenyPolicy).toBe('deny')
   })
 
   it('normalizes equivalent settings before comparing', () => {

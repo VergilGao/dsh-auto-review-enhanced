@@ -11,6 +11,7 @@ import {
   type ReviewerReasonLanguage,
   type ReviewerRouteMode,
   type FailurePolicy,
+  type ReviewerDenyPolicy,
   type Settings,
   type SettingsField,
 } from '../../shared/settings.js'
@@ -52,7 +53,11 @@ export type DraftValidation = Record<SettingsField, ValidationErrorCode | null>
 
 type NumericField = keyof typeof SETTINGS_LIMITS
 type TextField = 'reviewerProvider' | 'reviewerModel' | 'reviewerReasoningEffort'
-type EnumField = 'reviewerRouteMode' | 'reviewerReasonLanguage' | 'failurePolicy'
+type EnumField =
+  | 'reviewerRouteMode'
+  | 'reviewerReasonLanguage'
+  | 'failurePolicy'
+  | 'reviewerDenyPolicy'
 
 const NUMERIC_FIELDS: readonly NumericField[] = [
   'recentUserMessages',
@@ -74,6 +79,7 @@ const ENUM_VALUES: Readonly<Record<EnumField, readonly string[]>> = {
   reviewerRouteMode: ['specific', 'follow'] satisfies readonly ReviewerRouteMode[],
   reviewerReasonLanguage: ['auto', 'zh', 'en'] satisfies readonly ReviewerReasonLanguage[],
   failurePolicy: ['ask-human', 'deny'] satisfies readonly FailurePolicy[],
+  reviewerDenyPolicy: ['deny', 'ask-human'] satisfies readonly ReviewerDenyPolicy[],
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -128,6 +134,10 @@ export function normalizeInitialValues(values: unknown): SettingsDraft {
     source.failurePolicy === 'ask-human' || source.failurePolicy === 'deny'
       ? source.failurePolicy
       : DEFAULTS.failurePolicy
+  computed.reviewerDenyPolicy =
+    source.reviewerDenyPolicy === 'deny' || source.reviewerDenyPolicy === 'ask-human'
+      ? source.reviewerDenyPolicy
+      : DEFAULTS.reviewerDenyPolicy
   // 输出键顺序固定为 SETTINGS_FIELDS，与 Settings 契约和历史快照一致。
   const draft = {} as Record<SettingsField, string>
   for (const field of SETTINGS_FIELDS) draft[field] = computed[field]
@@ -150,6 +160,7 @@ function draftToSettings(draft: SettingsDraft): Settings {
     reviewerTimeoutMs: Number(draft.reviewerTimeoutMs),
     historyLimit: Number(draft.historyLimit),
     failurePolicy: draft.failurePolicy as FailurePolicy,
+    reviewerDenyPolicy: draft.reviewerDenyPolicy as ReviewerDenyPolicy,
   }
 }
 
