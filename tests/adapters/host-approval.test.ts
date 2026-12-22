@@ -197,12 +197,56 @@ describe('createApprovalInvocation', () => {
     const signal = new AbortController().signal
 
     const loaded = await invocation.loadEvidenceContext(signal)
-    expect(loaded).toEqual({ cwd: '/workspace/demo', events })
+    expect(loaded).toEqual({
+      cwd: '/workspace/demo',
+      workspaceRoot: '/workspace/demo',
+      platform: process.platform,
+      events,
+    })
     expect(ensure).toHaveBeenCalledTimes(1)
     expect(ensure.mock.calls[0]?.[0]).toBe(agent)
     expect(ensure.mock.calls[0]?.[1]).toBe(signal)
     expect(agent.session.snapshotEvents).toHaveBeenCalledTimes(1)
     expect(agent.session.readEvents).not.toHaveBeenCalled()
+  })
+
+  it('uses the authoritative sandbox-policy workspace root for the session', async () => {
+    const resolve = vi.fn((_request: unknown) => ({
+      workspaceRoot: 'C:\\workspace\\authoritative-root',
+      mode: 'workspace-write',
+    }))
+    const { ctx, ensure } = createContext({ sandboxPolicy: { resolve } })
+    const agent = createAgent()
+    const events = [{ seq: 1, type: 'user/message', data: { content: 'edit external config' } }]
+    agent.session.snapshotEvents.mockReturnValue(events)
+
+    const loaded = await createApprovalInvocation(ctx, createRequest(agent)).loadEvidenceContext()
+
+    expect(loaded).toEqual({
+      cwd: '/workspace/demo',
+      workspaceRoot: 'C:\\workspace\\authoritative-root',
+      platform: process.platform,
+      events,
+    })
+    expect(resolve).toHaveBeenCalledTimes(1)
+    expect(resolve).toHaveBeenCalledWith({ session: agent.session })
+    expect(ensure).toHaveBeenCalledTimes(1)
+  })
+
+  it('fails closed rather than substituting cwd when an available sandbox policy cannot resolve', async () => {
+    for (const resolve of [
+      vi.fn(() => {
+        throw new Error('SECRET policy failure')
+      }),
+      vi.fn(async () => ({ workspaceRoot: '   ' })),
+      vi.fn(() => ({ mode: 'workspace-write' })),
+      vi.fn(() => ({ workspaceRoot: 42 })),
+    ]) {
+      const { ctx } = createContext({ sandboxPolicy: { resolve } })
+      await expect(
+        createApprovalInvocation(ctx, createRequest()).loadEvidenceContext(),
+      ).rejects.toMatchObject({ code: 'EVIDENCE_UNAVAILABLE' })
+    }
   })
 
   it('falls back to readEvents when no synchronous snapshot method exists', async () => {
@@ -216,6 +260,8 @@ describe('createApprovalInvocation', () => {
     const invocation = createApprovalInvocation(ctx, createRequest(agent))
     await expect(invocation.loadEvidenceContext()).resolves.toEqual({
       cwd: '/workspace/demo',
+      workspaceRoot: '/workspace/demo',
+      platform: process.platform,
       events,
     })
     expect(ensure).toHaveBeenCalledTimes(1)

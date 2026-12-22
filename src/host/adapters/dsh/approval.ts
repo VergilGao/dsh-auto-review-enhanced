@@ -149,6 +149,29 @@ export function createApprovalInvocation(
         )
       }
 
+      let workspaceRoot = cwd
+      const sandboxPolicy = getService(ctx, 'sandboxPolicy')
+      const resolvePolicy = methodOf(sandboxPolicy, 'resolve')
+      if (resolvePolicy !== undefined) {
+        let resolved: unknown
+        try {
+          resolved = await Reflect.apply(resolvePolicy, sandboxPolicy, [{ session: rawSession }])
+        } catch {
+          throw new ReviewFailure(
+            'EVIDENCE_UNAVAILABLE',
+            'workspace-auto-review: workspace policy is unavailable',
+          )
+        }
+        const root = isObjectLike(resolved) ? readField(resolved, 'workspaceRoot') : undefined
+        if (typeof root !== 'string' || root.trim().length === 0) {
+          throw new ReviewFailure(
+            'EVIDENCE_UNAVAILABLE',
+            'workspace-auto-review: workspace policy is unavailable',
+          )
+        }
+        workspaceRoot = root
+      }
+
       const snapshotEvents = methodOf(rawSession, 'snapshotEvents')
       const readEvents = methodOf(rawSession, 'readEvents')
       let events: unknown
@@ -168,7 +191,12 @@ export function createApprovalInvocation(
           'workspace-auto-review: session events are unavailable',
         )
       }
-      return { cwd, events: events as readonly SessionEvent[] }
+      return {
+        cwd,
+        workspaceRoot,
+        platform: process.platform,
+        events: events as readonly SessionEvent[],
+      }
     },
     async next(): Promise<ApprovalOutcome> {
       // 预设查询曾失败：无法确认本会话不是本插件预设，不得调用原始 next 绕过审查。

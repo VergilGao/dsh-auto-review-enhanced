@@ -1,7 +1,10 @@
 import { ReviewFailure } from '../errors.js'
 
 const NON_TEXT_USER_PLACEHOLDER = '[non-text user message part omitted]'
-const EVIDENCE_SCHEMA = 'auto-review-evidence/v1' as const
+const EVIDENCE_SCHEMA = 'auto-review-evidence/v2' as const
+
+export type EvidenceSandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access'
+export type EvidenceRequestedSandbox = EvidenceSandboxMode | 'unknown'
 
 export interface TruncatedText {
   text: string
@@ -39,9 +42,16 @@ export interface EvidencePendingCall {
 }
 
 export interface ReviewEvidence {
-  schema: 'auto-review-evidence/v1'
-  cwd: string
+  schema: 'auto-review-evidence/v2'
+  /** 权威的 workspace-write 可写根；不是通用操作系统权限边界。 */
+  workspaceRoot: string
+  /** 命令启动目录；供比较目标路径使用，不自行定义权限边界。 */
+  launchCwd: string
   baselineSandbox: 'workspace-write'
+  /** 从待审参数读取的显式请求；未知/畸形值不猜测。 */
+  requestedSandbox: EvidenceRequestedSandbox
+  /** 主机平台短标签，如 win32；未知值记为 unknown。 */
+  platform: string
   recentUserMessages: EvidenceUserMessage[]
   recentToolCalls: EvidenceToolCall[]
   pending: EvidencePendingCall
@@ -57,7 +67,12 @@ export interface EvidenceLimits {
 export interface EvidenceInput {
   toolName?: string
   callId?: string
+  /** 命令启动目录。 */
   cwd?: string
+  /** 宿主提供的权威 workspace-write 根；缺失时仅回退到 cwd。 */
+  workspaceRoot?: string | undefined
+  /** 宿主平台标识；只接受短标识并规范为小写。 */
+  platform?: string | undefined
   approvalReason?: string
   /** 仅作为调用方兼容字段存在；输出始终固定为 workspace-write。 */
   baselineSandbox?: 'workspace-write'
@@ -81,6 +96,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isNonNegativeSafeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function requestedSandboxFrom(argumentsText: string): EvidenceRequestedSandbox {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(argumentsText)
+  } catch {
+    return 'unknown'
+  }
+  if (!isRecord(parsed)) return 'unknown'
+  if (!Object.hasOwn(parsed, 'sandbox_permissions') || parsed.sandbox_permissions === null) {
+    return 'workspace-write'
+  }
+  const requested = parsed.sandbox_permissions
+  return requested === 'read-only' ||
+    requested === 'workspace-write' ||
+    requested === 'danger-full-access'
+    ? requested
+    : 'unknown'
+}
+
+function evidencePlatform(value: unknown): string {
+  if (typeof value !== 'string') return 'unknown'
+  const platform = value.trim().toLowerCase()
+  return /^[a-z0-9][a-z0-9_-]{0,31}$/u.test(platform) ? platform : 'unknown'
 }
 
 function eventRecord(event: unknown): Record<string, unknown> | undefined {
@@ -282,11 +322,20 @@ export function buildEvidence(events: readonly SessionEvent[], input: EvidenceIn
     approvalReason: typeof input?.approvalReason === 'string' ? input.approvalReason : '',
   }
 
+  const launchCwd = typeof input?.cwd === 'string' ? input.cwd : ''
+  const workspaceRoot =
+    typeof input?.workspaceRoot === 'string' && input.workspaceRoot.trim().length > 0
+      ? input.workspaceRoot
+      : launchCwd
+
   return {
     schema: EVIDENCE_SCHEMA,
-    cwd: typeof input?.cwd === 'string' ? input.cwd : '',
+    workspaceRoot,
+    launchCwd,
     // 工作区模式固定；不接受调用方覆盖基线沙箱。
     baselineSandbox: 'workspace-write',
+    requestedSandbox: requestedSandboxFrom(pendingArguments),
+    platform: evidencePlatform(input?.platform),
     recentUserMessages,
     recentToolCalls,
     pending,

@@ -29,9 +29,12 @@ import {
 import type { UsageSummary } from '../../src/shared/usage'
 
 const EVIDENCE: ReviewEvidence = {
-  schema: 'auto-review-evidence/v1',
-  cwd: '/workspace/demo',
+  schema: 'auto-review-evidence/v2',
+  workspaceRoot: '/workspace/demo',
+  launchCwd: '/workspace/demo',
   baselineSandbox: 'workspace-write',
+  requestedSandbox: 'workspace-write',
+  platform: 'linux',
   recentUserMessages: [
     {
       seq: 1,

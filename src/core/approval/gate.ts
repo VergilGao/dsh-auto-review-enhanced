@@ -483,6 +483,8 @@ export function createApprovalGate(options: ApprovalGateOptions): ApprovalGate {
           toolName,
           callId,
           cwd: context.cwd,
+          workspaceRoot: context.workspaceRoot,
+          platform: context.platform,
           approvalReason,
           baselineSandbox: 'workspace-write',
           limits: settings,

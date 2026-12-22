@@ -664,7 +664,7 @@ export function historyConfig(settings: HistoryConfigSource): HistoryConfig {
   }
 }
 
-/** 证据只保留统计，不复制消息正文、工具参数、cwd 或审批原因文本。 */
+/** 证据只保留统计，不复制消息正文、工具参数、工作目录/工作区根或审批原因文本。 */
 export function historyEvidence(
   evidence: HistoryEvidenceInput | null | undefined,
 ): HistoryEvidence {

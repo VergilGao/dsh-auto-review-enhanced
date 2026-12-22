@@ -134,6 +134,10 @@ export type ApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unava
 /** 审查证据构建所需的上下文；由审批适配器确保工作目录并抓取事件快照。 */
 export interface ApprovalEvidenceContext {
   cwd: string
+  /** 宿主权威 workspace-write 根；兼容调用方缺失时由核心回退到 cwd。 */
+  workspaceRoot?: string
+  /** 宿主平台短标识；非法或缺失时证据记为 unknown。 */
+  platform?: string
   events: readonly SessionEvent[]
 }
 

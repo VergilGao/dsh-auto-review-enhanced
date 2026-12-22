@@ -200,6 +200,8 @@ function createInvocation(options: InvocationOptions = {}) {
     options.loadEvidenceContext ??
     (async (): Promise<ApprovalEvidenceContext> => ({
       cwd: '/workspace/demo',
+      workspaceRoot: '/workspace/demo/root',
+      platform: 'win32',
       events: eventsForCall('call-1'),
     }))
   const resolveImpl =
@@ -599,7 +601,10 @@ describe('approval gate allow path', () => {
     expect(loadSignals[0]?.aborted).toBe(false)
     expect(reviewInput.evidence.pending.callId).toBe('call-1')
     expect(reviewInput.evidence.pending.arguments).toBe('{"command":"npm test"}')
-    expect(reviewInput.evidence.cwd).toBe('/workspace/demo')
+    expect(reviewInput.evidence.workspaceRoot).toBe('/workspace/demo/root')
+    expect(reviewInput.evidence.launchCwd).toBe('/workspace/demo')
+    expect(reviewInput.evidence.platform).toBe('win32')
+    expect(reviewInput.evidence.requestedSandbox).toBe('workspace-write')
     expect(reviewInput.logger).toBeUndefined()
 
     expect(harness.history!.beginInputs).toEqual([

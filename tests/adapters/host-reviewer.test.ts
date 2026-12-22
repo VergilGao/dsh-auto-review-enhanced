@@ -36,9 +36,12 @@ const AGENT = {
 }
 
 const EVIDENCE: ReviewEvidence = {
-  schema: 'auto-review-evidence/v1',
-  cwd: '/workspace/demo',
+  schema: 'auto-review-evidence/v2',
+  workspaceRoot: '/workspace/demo',
+  launchCwd: '/workspace/demo/subdir',
   baselineSandbox: 'workspace-write',
+  requestedSandbox: 'danger-full-access',
+  platform: 'win32',
   recentUserMessages: [],
   recentToolCalls: [],
   pending: {
