@@ -5,7 +5,7 @@
 | Item | Current value |
 | --- | --- |
 | npm package | `@vergilgao/dsh-auto-review-enhanced` |
-| Version | `0.0.1` |
+| Version | `0.0.2` |
 | DSH compatibility | `>=0.3.0-rc.1 <0.4.0` |
 | License | MIT |
 

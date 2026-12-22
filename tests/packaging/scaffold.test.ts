@@ -40,7 +40,7 @@ const clientEntry = path.join(repoRoot, 'dist', 'client', 'index.js')
 describe('private development workspace manifest', () => {
   it('declares private workspace identity, toolchain scripts and no package-root export surface', () => {
     expect(manifest.name).toBe('@vergilgao/dsh-auto-review-enhanced')
-    expect(manifest.version).toBe('0.0.1')
+    expect(manifest.version).toBe('0.0.2')
     expect(manifest.private).toBe(true)
     expect(manifest.type).toBe('module')
     expect(manifest.license).toBe('MIT')

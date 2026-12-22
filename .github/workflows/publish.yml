@@ -64,7 +64,7 @@ jobs:
           PACKAGE_VERSION: ${{ steps.release.outputs.version }}
         run: node scripts/check-dist-tag.mjs "$DIST_TAG" "$PACKAGE_VERSION"
 
-      - name: Publish verified tarball with Trusted Publishing
+      - name: Stage verified tarball with Trusted Publishing
         env:
           DIST_TAG: ${{ steps.release.outputs.channel }}
           PACKAGE_VERSION: ${{ steps.release.outputs.version }}
@@ -72,4 +72,4 @@ jobs:
           set -euo pipefail
           tarball="$RUNNER_TEMP/release/vergilgao-dsh-auto-review-enhanced-${PACKAGE_VERSION}.tgz"
           test -f "$tarball"
-          npm publish "$tarball" --tag "$DIST_TAG" --access public --provenance
+          npm stage publish "$tarball" --tag "$DIST_TAG" --access public --provenance

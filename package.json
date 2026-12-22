@@ -1,6 +1,6 @@
 {
   "name": "@vergilgao/dsh-auto-review-enhanced",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Adds an independent read-only review permission preset on the native workspace sandbox for DeepSeek Harness 0.3, with settings, approval history, and token usage.",
   "type": "module",

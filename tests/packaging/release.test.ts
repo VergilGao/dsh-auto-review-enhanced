@@ -819,9 +819,9 @@ describe('publish workflow', () => {
     expect(pin, 'pinned npm CLI').not.toBeNull()
     if (pin === null) throw new Error('publish workflow does not pin the npm CLI')
     const [major, minor, patch] = pin.slice(1, 4).map(Number)
-    // npm 11.5.1 是 Trusted Publishing 的最低版本。
+    // npm 11.21.0 是显式 trusted publishing 暂存发布（npm stage publish）的最低版本。
     const version = (major ?? 0) * 1_000_000 + (minor ?? 0) * 1_000 + (patch ?? 0)
-    expect(version).toBeGreaterThanOrEqual(11_005_001)
+    expect(version).toBeGreaterThanOrEqual(11_021_000)
   })
 
   it('validates the tag before installing dependencies and runs CI-equivalent checks before publish', () => {
@@ -842,7 +842,7 @@ describe('publish workflow', () => {
       'run: npm run build',
       'run: npm run pack:check -- --keep-dir "$RUNNER_TEMP/release"',
       'run: node scripts/check-dist-tag.mjs "$DIST_TAG" "$PACKAGE_VERSION"',
-      'npm publish "$tarball" --tag "$DIST_TAG" --access public --provenance',
+      'npm stage publish "$tarball" --tag "$DIST_TAG" --access public --provenance',
     ])
     expect(publish).not.toContain('--ignore-scripts')
   })
@@ -857,10 +857,11 @@ describe('publish workflow', () => {
       publish.match(/^\s+PACKAGE_VERSION: \$\{\{ steps\.release\.outputs\.version \}\}$/gm),
     ).toHaveLength(2)
     expect(publish.match(/node scripts\/check-dist-tag\.mjs/g)).toHaveLength(1)
-    expect(publish.match(/\bnpm publish\b/g)).toHaveLength(1)
+    expect(publish.match(/\bnpm stage publish\b/g)).toHaveLength(1)
+    expect(publish).not.toMatch(/\bnpm publish\b/)
 
     const guardIndex = publish.indexOf('node scripts/check-dist-tag.mjs')
-    const publishIndex = publish.indexOf('npm publish "$tarball"')
+    const publishIndex = publish.indexOf('npm stage publish "$tarball"')
     expect(guardIndex).toBeGreaterThan(-1)
     expect(publishIndex).toBeGreaterThan(guardIndex)
 
@@ -875,7 +876,7 @@ describe('publish workflow', () => {
     expect(publish).not.toContain('|| true')
   })
 
-  it('publishes the exact verified tarball with the dynamic dist-tag, public access and provenance', () => {
+  it('stages the exact verified tarball with the dynamic dist-tag, public access and provenance', () => {
     const archiveStem = manifest.name.replace(/^@/, '').replaceAll('/', '-')
     expect(publish).toContain(
       `tarball="$RUNNER_TEMP/release/${archiveStem}-\${PACKAGE_VERSION}.tgz"`,
@@ -888,7 +889,7 @@ describe('publish workflow', () => {
       /^\s+PACKAGE_VERSION: \$\{\{ steps\.release\.outputs\.version \}\}$/m,
     )
     expect(publish).toMatch(
-      /^\s+npm publish "\$tarball" --tag "\$DIST_TAG" --access public --provenance$/m,
+      /^\s+npm stage publish "\$tarball" --tag "\$DIST_TAG" --access public --provenance$/m,
     )
     expect(publish).not.toMatch(/--tag\s+['"]?(?:latest|next)\b/)
     expect(publish).not.toMatch(/\bnpm\s+publish\s+\.(?:\s|$)/)

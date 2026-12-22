@@ -78,7 +78,7 @@ function npmInvocation() {
 
 /**
  * 默认只核对并清理临时 tarball。发布工作流传入 `--keep-dir <目录>` 时，核对通过后把
- * 同一份 tarball 逐字节复制到该目录，随后直接 `npm publish <tarball>`，避免再次打包。
+ * 同一份 tarball 逐字节复制到该目录，随后直接 `npm stage publish <tarball>`，避免再次打包。
  */
 function parseKeepDir(argv) {
   if (argv.length === 0) return undefined

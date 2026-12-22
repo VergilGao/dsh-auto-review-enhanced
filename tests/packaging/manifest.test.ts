@@ -84,7 +84,7 @@ const metaTexts = (['en', 'zh'] as const).map((language) => {
 describe('private development workspace manifest', () => {
   it('stores source metadata and scripts without exposing a DSH or npm package surface', () => {
     expect(workspace.name).toBe('@vergilgao/dsh-auto-review-enhanced')
-    expect(workspace.version).toBe('0.0.1')
+    expect(workspace.version).toBe('0.0.2')
     expect(workspace.private).toBe(true)
     expect(workspace.type).toBe('module')
     expect(workspace.license).toBe('MIT')
@@ -325,7 +325,7 @@ describe('user-facing documentation', () => {
     for (const heading of requiredHeadings) expect(readme, heading).toContain(heading)
     for (const phrase of [
       PACKAGE_NAME,
-      '0.0.1',
+      '0.0.2',
       '>=0.3.0-rc.1 <0.4.0',
       'MIT',
       'workspace-write',

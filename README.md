@@ -5,7 +5,7 @@
 | 项目 | 当前值 |
 | --- | --- |
 | npm 包 | `@vergilgao/dsh-auto-review-enhanced` |
-| 版本 | `0.0.1` |
+| 版本 | `0.0.2` |
 | DSH 兼容范围 | `>=0.3.0-rc.1 <0.4.0` |
 | Node.js（插件运行时） | `>=22.12.0` |
 | Node.js（开发、测试与 CI） | `^24.22.3 or >=26.13.1` |
@@ -131,10 +131,10 @@ npm run pack:check   # 构建并在临时目录执行真实 npm pack，核对文
 ## 发布
 
 - 发布目标为公开 scoped npm 包 `@vergilgao/dsh-auto-review-enhanced`，`dist/package.json` 声明 `publishConfig: { access: public, provenance: true }`；仓库根 `package.json` 为 `private: true`。
-- 发布使用 npm Trusted Publishing：由 GitHub Actions 使用 OIDC 身份发布并附带来源证明，不保存长期 npm token。
+- 发布使用 npm Trusted Publishing：由 GitHub Actions 使用 OIDC 身份执行 `npm stage publish` 暂存发布并附带来源证明，不保存长期 npm token。暂存不会直接公开新版本或更新 dist-tag；需要维护者在有 2FA 的本地环境运行 `npm stage approve <stage-id>` 完成审批与正式发布。stage-id 显示在 Actions 的暂存步骤输出中，也可用 `npm stage list` 查询。
 - 标签 `v*` 触发发布流程，但只有与 `package.json.version` 完全一致的 `vMAJOR.MINOR.PATCH` 或 `vMAJOR.MINOR.PATCH-prerelease` 标签可以发布。正式版更新 `latest`，预发布版只更新 `next`。
 - 发布前从对应提交重新运行类型检查、lint、测试与构建，再在 `dist/` 执行打包核对；npm 上的包就是已核对的 `dist/` 产物。
-- 发布工作流用仓库级并发组串行所有 tag 的发布，并在 `npm publish` 前读取 registry 当前 `latest`/`next`：只有该渠道尚无版本或候选版本严格更新时才放行，相等、回退、查询失败都会终止发布，不上传任何产物。
+- 发布工作流用仓库级并发组串行所有 tag 的暂存发布，并在 `npm stage publish` 前读取 registry 当前已发布的 `latest`/`next`：只有该渠道尚无版本或候选版本严格更新时才放行，相等、回退、查询失败都会终止暂存，不上传任何产物。尚未审批的暂存版本不会改变 registry 的 dist-tag，因此同一时间应只保留一个待审批的暂存发布，并按版本顺序审批。
 - GitHub Actions 每个并发组只保留一个 pending 运行。连续推送多个 tag 时，中间的 pending 会被更晚的运行替换且不会自动重试；需要发布每个版本时，等当前发布完成后再推送下一个 tag。被替换的 tag 可在同渠道尚无更新版本时人工重跑；若该渠道已指向更新的版本，单调守卫会拒绝回退发布。
 
 ## 贡献与许可证
