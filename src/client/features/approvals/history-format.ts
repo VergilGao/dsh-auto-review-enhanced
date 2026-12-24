@@ -26,13 +26,15 @@ export function isoTime(value: unknown): string | undefined {
 }
 
 /**
- * 历史时间显示：短格式用于列表（时:分），长格式用于详情/时间线（日期时间）。
+ * 历史时间显示：列表卡当天只显示时:分，跨天按用户当前语言环境显示日期+时间；
+ * 详情与时间线始终显示日期时间。时区沿用当前设备的本地日期。
  * 明确传入 LocalePort 时按当前语言格式化；格式化失败退回 ISO；无效值显示占位符。
  */
 export function formatHistoryTime(
   value: unknown,
   withDate = true,
   locale?: LocalePort,
+  now?: number,
 ): string {
   const time = finiteTime(value)
   if (time === null) return '—'
@@ -46,9 +48,16 @@ export function formatHistoryTime(
     language = undefined
   }
   try {
-    return withDate
-      ? date.toLocaleString(language)
-      : date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })
+    if (withDate) return date.toLocaleString(language)
+    const rawNow = finiteTime(now ?? Date.now()) ?? Date.now()
+    const today = new Date(rawNow)
+    const sameDay =
+      date.getFullYear() === today.getFullYear() &&
+      date.getMonth() === today.getMonth() &&
+      date.getDate() === today.getDate()
+    return sameDay
+      ? date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' })
+      : date.toLocaleString(language, { dateStyle: 'short', timeStyle: 'short' })
   } catch {
     return date.toISOString()
   }

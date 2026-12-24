@@ -31,6 +31,7 @@ import {
 import { Timeline } from '../../src/client/features/approvals/timeline'
 import { UsagePill } from '../../src/client/features/approvals/usage-pill'
 import { APPROVALS_STYLES } from '../../src/client/features/approvals/styles'
+import { formatHistoryTime } from '../../src/client/features/approvals/history-format'
 
 // 测试用英文字典：覆盖 approvals 组件读取的全部 key，生产字典由 Task 18 提供。
 const MESSAGES: Readonly<Record<string, string>> = {
@@ -137,7 +138,55 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'history.sessionUsage.label': 'Total approval review usage in this session',
   'history.sessionUsage.coverage': 'Reported for {reported}/{requests} reviewer model requests; missing usage is not counted.',
   'history.sessionUsage.unavailable': 'No reviewer token usage yet',
-  'history.diagnostics.summary': 'Show review diagnostics ({count} model requests)',
+  'history.diagnostics.summary': 'Review diagnostics ({count} model requests)',
+  'history.diagnostics.request': 'Request {request}',
+  'history.diagnostics.phase': 'Phase',
+  'history.diagnostics.phase.initial': 'Initial',
+  'history.diagnostics.phase.investigation': 'Investigation',
+  'history.diagnostics.phase.formatCorrection': 'Format correction',
+  'history.diagnostics.finish': 'Finish reason',
+  'history.diagnostics.finish.stop': 'Stopped',
+  'history.diagnostics.finish.toolCalls': 'Tool calls',
+  'history.diagnostics.finish.maxTokens': 'Max tokens',
+  'history.diagnostics.finish.aborted': 'Aborted',
+  'history.diagnostics.finish.error': 'Provider error',
+  'history.diagnostics.finish.invalid': 'Invalid finish',
+  'history.diagnostics.finish.missing': 'Missing finish',
+  'history.diagnostics.outcome': 'Outcome',
+  'history.diagnostics.outcome.accepted': 'Accepted',
+  'history.diagnostics.outcome.investigation': 'Continue investigation',
+  'history.diagnostics.outcome.invalidVerdict': 'Invalid verdict',
+  'history.diagnostics.outcome.providerFinishError': 'Provider finish error',
+  'history.diagnostics.outcome.invalidResponse': 'Invalid response',
+  'history.diagnostics.textShape': 'Payload shape',
+  'history.diagnostics.textShape.empty': 'Empty',
+  'history.diagnostics.textShape.jsonObject': 'JSON object',
+  'history.diagnostics.textShape.jsonFenced': 'Fenced JSON',
+  'history.diagnostics.textShape.jsonDoubleEncoded': 'Double-encoded JSON',
+  'history.diagnostics.textShape.jsonOther': 'Other JSON',
+  'history.diagnostics.textShape.jsonMalformed': 'Malformed JSON',
+  'history.diagnostics.textShape.prose': 'Plain prose',
+  'history.diagnostics.verdictSource': 'Verdict source',
+  'history.diagnostics.verdictSource.toolCall': 'structured_output call',
+  'history.diagnostics.verdictSource.plainText': 'Plain text',
+  'history.diagnostics.blocks': 'Content blocks',
+  'history.diagnostics.blocksValue': '{text} text · {reasoning} reasoning · {tools} tool calls',
+  'history.diagnostics.chars': 'Characters',
+  'history.diagnostics.charsValue': '{text} text / {reasoning} reasoning',
+  'history.diagnostics.normalizations': 'Normalization steps',
+  'history.diagnostics.normalization.stripBom': 'Remove BOM',
+  'history.diagnostics.normalization.trim': 'Trim whitespace',
+  'history.diagnostics.normalization.stripJsonFence': 'Remove JSON fence',
+  'history.diagnostics.normalization.decodeJsonString': 'Decode JSON string',
+  'history.diagnostics.toolCalls': 'Tool calls',
+  'history.diagnostics.toolCallValue': '{name} · {chars} arg chars · {fingerprint}',
+  'history.diagnostics.toolCallsOmitted': '+{count} more omitted',
+  'history.diagnostics.failureDetail': 'Failure detail',
+  'history.diagnostics.none': 'None',
+  'history.value.emptyObject': 'Empty object',
+  'history.value.emptyArray': 'Empty array',
+  'history.value.emptyString': 'Empty string',
+  'history.value.emptyKey': '(empty key)',
   'history.evidenceLine': 'Review input: latest {users} user messages, latest {tools} tool-call summaries, pending arguments {chars} chars.',
   'history.evidenceTruncated': 'Some history was truncated; pending arguments are complete.',
   'history.evidenceComplete': 'No history was truncated; pending arguments are complete.',
@@ -155,6 +204,10 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'history.failure.cancelled': 'The approval request was cancelled',
   'history.failure.unknown': 'The review could not be completed',
   'history.failureDetail.structuredOutputNotCalled': 'The reviewer did not call structured_output.',
+  'history.failureDetail.structuredOutputPlainTextNotJson':
+    'The reviewer’s plain-text reply was not one valid JSON object.',
+  'history.failureDetail.structuredOutputSchemaInvalid':
+    'The parsed verdict JSON did not match the two-field verdict schema.',
   'history.failureDetail.unknown': 'The review could not complete ({detail}).',
   'settings.recentUserMessages.label': 'Recent user messages',
   'settings.recentToolCalls.label': 'Recent tool-call summaries',
@@ -1305,6 +1358,75 @@ describe('HistoryDialog', () => {
 })
 
 describe('UsagePill and record cards', () => {
+  it('shows time only today and a localized date with time on cards for earlier days', () => {
+    const now = new Date(2026, 11, 24, 18, 30).getTime()
+    const today = new Date(2026, 11, 24, 10, 25).getTime()
+    const earlier = new Date(2026, 10, 20, 9, 5).getTime()
+    const zh = { ...createFakeLocale(), getLanguage: () => 'zh-CN' } as LocalePort
+    const en = { ...createFakeLocale(), getLanguage: () => 'en-US' } as LocalePort
+
+    const expectedZhToday = new Date(today).toLocaleTimeString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    expect(formatHistoryTime(today, false, zh, now)).toBe(expectedZhToday)
+    expect(formatHistoryTime(today, false, zh, now)).not.toContain('2026')
+    const expectedZhEarlier = new Date(earlier).toLocaleString('zh-CN', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })
+    expect(formatHistoryTime(earlier, false, zh, now)).toBe(expectedZhEarlier)
+    expect(expectedZhEarlier).toContain('2026')
+    const expectedEnEarlier = new Date(earlier).toLocaleString('en-US', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })
+    expect(formatHistoryTime(earlier, false, en, now)).toBe(expectedEnEarlier)
+
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const record = makeRecord({
+        id: 'earlier-record',
+        createdAt: earlier,
+        times: { requestedAt: earlier, finishedAt: earlier },
+      })
+      const card = render(
+        <HistoryRecordCard
+          record={record}
+          locale={zh}
+          ui={makeUi()}
+          onSelect={() => {}}
+        />,
+      )
+      expect(card.container.querySelector('time.war-history-time')).toHaveTextContent(
+        expectedZhEarlier,
+      )
+      card.unmount()
+
+      const todayRecord = makeRecord({
+        id: 'today-record',
+        createdAt: today,
+        times: { requestedAt: today, finishedAt: today },
+      })
+      const todayCard = render(
+        <HistoryRecordCard
+          record={todayRecord}
+          locale={zh}
+          ui={makeUi()}
+          onSelect={() => {}}
+        />,
+      )
+      expect(todayCard.container.querySelector('time.war-history-time')).toHaveTextContent(
+        expectedZhToday,
+      )
+      expect(todayCard.container.querySelector('time.war-history-time')).not.toHaveTextContent(
+        '2026',
+      )
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
+
   it('shows compact reading, exact popover rows, hides zero cache write and does not open the card', async () => {
     const user = userEvent.setup()
     const locale = createFakeLocale()
@@ -1324,6 +1446,13 @@ describe('UsagePill and record cards', () => {
     expect(row.querySelectorAll('button button')).toHaveLength(0)
     expect(openButton.contains(pill)).toBe(false)
     expect(pill.parentElement?.parentElement).toBe(row)
+    const body = row.querySelector<HTMLElement>('.war-history-row-body')!
+    expect(body.parentElement).toBe(row)
+    expect(openButton.contains(body)).toBe(false)
+    expect(openButton).toHaveTextContent('Allowed automatically')
+    expect(openButton).not.toHaveTextContent('Read-only inspection is safe.')
+    expect(body).toHaveTextContent('Review model')
+    expect(body).toHaveTextContent('Read-only inspection is safe.')
     expect(pill).toHaveAttribute('aria-haspopup', 'dialog')
     expect(pill).toHaveAttribute('aria-expanded', 'false')
     expect(pill).toHaveTextContent('1.5K tok')
@@ -1612,15 +1741,28 @@ describe('RecordDetail', () => {
     const { container } = render(<RecordDetail record={record} locale={locale} />)
     const details = container.querySelector<HTMLDetailsElement>('details.war-history-diagnostics')
     expect(details).not.toBeNull()
+    expect(details).toHaveClass('war-history-widget-card')
     expect(details?.open).toBe(false)
     expect(details?.querySelector('summary')).toHaveTextContent(
-      'Show review diagnostics (2 model requests)',
+      'Review diagnostics (2 model requests)',
     )
-    const printed = details?.querySelector('pre.war-history-diagnostics-data')?.textContent ?? ''
-    expect(JSON.parse(printed)).toEqual(record.diagnostics)
-    expect(printed).toContain('json-fenced')
-    expect(printed).toContain('strip-json-fence')
-    expect(printed).not.toContain('Only calls that actually require approval')
+    expect(details?.querySelector('pre')).toBeNull()
+    const attempts = details?.querySelectorAll<HTMLElement>('.war-history-attempt-card')
+    expect(attempts).toHaveLength(2)
+    expect(attempts?.[0]).toHaveTextContent('Request 1')
+    expect(attempts?.[0]).toHaveTextContent('Initial')
+    expect(attempts?.[0]).toHaveTextContent('Invalid verdict')
+    expect(attempts?.[0]).toHaveTextContent('Plain prose')
+    expect(attempts?.[0]).toHaveTextContent('1 text · 0 reasoning · 0 tool calls')
+    expect(attempts?.[0]).toHaveTextContent('42 text / 0 reasoning')
+    expect(attempts?.[0]).toHaveTextContent(
+      'The reviewer’s plain-text reply was not one valid JSON object.',
+    )
+    expect(attempts?.[1]).toHaveTextContent('Format correction')
+    expect(attempts?.[1]).toHaveTextContent('Fenced JSON')
+    expect(attempts?.[1]).toHaveTextContent('Remove JSON fence')
+    expect(details?.textContent).not.toContain('"schemaVersion"')
+    expect(details?.textContent).not.toContain('Only calls that actually require approval')
   })
 
   it('renders every recorded fact, full safe arguments, usage rounds and timeline', async () => {
@@ -1676,12 +1818,15 @@ describe('RecordDetail', () => {
     )
     expect(article).toHaveTextContent(MESSAGES['history.evidenceTruncated']!)
 
-    // 完整待审参数：安全渲染、逐字保留原文、可聚焦且不更改任何字符。
-    const pre = article.querySelector('pre.war-history-code')!
-    expect(pre).toHaveAttribute('tabindex', '0')
-    expect(pre.textContent).toBe(record.arguments)
-    expect(pre.textContent).toContain('C:\\\\reports\\\\out.txt')
-    expect(pre.textContent).toContain('<script>alert(1)</script>')
+    // 完整待审参数：以卡片字段显示完整内容，不直接倾倒原始 JSON 文本。
+    const argsCard = article.querySelector<HTMLElement>('[data-war-arguments-card]')!
+    expect(argsCard).toHaveClass('war-history-widget-card')
+    expect(argsCard.querySelector('pre')).toBeNull()
+    expect(argsCard).toHaveTextContent('path')
+    expect(argsCard).toHaveTextContent('C:\\reports\\out.txt')
+    expect(argsCard).toHaveTextContent('content')
+    expect(argsCard).toHaveTextContent('a < b & <script>alert(1)</script>')
+    expect(argsCard).not.toHaveTextContent('"path"')
     expect(container.querySelector('script')).toBeNull()
 
     // 详情首行复用用量胶囊；分次列表可展开/收起。
@@ -1736,7 +1881,7 @@ describe('RecordDetail', () => {
 
   })
 
-  it('preserves pending arguments literally, including large integers and duplicate keys', () => {
+  it('renders pending arguments as fields while preserving large integers, duplicate keys and markup', () => {
     const raw =
       '{"count":12345678901234567890,"duplicate":1,"duplicate":2,"markup":"</pre><script>alert(1)</script>"}'
     const { container } = render(
@@ -1745,9 +1890,63 @@ describe('RecordDetail', () => {
         locale={createFakeLocale()}
       />,
     )
-    const pre = container.querySelector('pre.war-history-code')!
-    expect(pre.textContent).toBe(raw)
+    const card = container.querySelector<HTMLElement>('[data-war-arguments-card]')!
+    expect(card.querySelector('pre')).toBeNull()
+    const keys = Array.from(card.querySelectorAll('dt')).map((node) => node.textContent)
+    const values = Array.from(card.querySelectorAll('dd')).map((node) => node.textContent)
+    expect(keys).toEqual(['count', 'duplicate', 'duplicate', 'markup'])
+    expect(values).toEqual([
+      '12345678901234567890',
+      '1',
+      '2',
+      '</pre><script>alert(1)</script>',
+    ])
     expect(container.querySelector('script')).toBeNull()
+  })
+
+  it('falls back to a safe code control for malformed pending arguments', () => {
+    const raw = 'not-json <script>alert(1)</script>'
+    const { container } = render(
+      <RecordDetail
+        record={makeRecord({ id: 'raw-args', arguments: raw })}
+        locale={createFakeLocale()}
+      />,
+    )
+    const card = container.querySelector<HTMLElement>('[data-war-arguments-card]')!
+    expect(card.querySelector('pre.war-history-raw-value')?.textContent).toBe(raw)
+    expect(container.querySelector('script')).toBeNull()
+  })
+
+  it('renders nested pending argument objects, arrays, literals and empty values as readable fields', () => {
+    const record = makeRecord({
+      id: 'nested-args',
+      arguments: JSON.stringify({
+        command: 'dotnet build --no-restore',
+        timeoutMs: 120000,
+        flags: ['--no-restore', '-c', 'Release'],
+        metadata: { enabled: true, nothing: null, empty: '' },
+        emptyObject: {},
+        emptyArray: [],
+      }),
+    })
+    const { container } = render(
+      <RecordDetail record={record} locale={createFakeLocale()} />,
+    )
+    const card = container.querySelector<HTMLElement>('[data-war-arguments-card]')!
+    expect(card.querySelector('pre')).toBeNull()
+    expect(card).toHaveTextContent('command')
+    expect(card).toHaveTextContent('dotnet build --no-restore')
+    expect(card).toHaveTextContent('120000')
+    expect(card).toHaveTextContent('--no-restore')
+    expect(card).toHaveTextContent('Release')
+    expect(card).toHaveTextContent('enabled')
+    expect(card).toHaveTextContent('true')
+    expect(card).toHaveTextContent('nothing')
+    expect(card).toHaveTextContent('null')
+    expect(card).toHaveTextContent('Empty string')
+    expect(card).toHaveTextContent('Empty object')
+    expect(card).toHaveTextContent('Empty array')
+    expect(card.textContent).not.toContain('{"')
   })
 
   it('translates failure code and unknown failure detail with the detail parameter', () => {
@@ -1902,6 +2101,38 @@ describe('RecordDetail', () => {
 
 describe('approvals layout and CSS contract', () => {
   const css = APPROVALS_STYLES.replace(/\s+/g, ' ')
+
+  it('places usage in its own title-row grid column and spans the review opinion across both columns', () => {
+    expect(css).toMatch(
+      /\.war-history-row\{[^}]*display:grid;[^}]*grid-template-columns:minmax\(0,1fr\) auto;[^}]*align-items:center/,
+    )
+    expect(css).toMatch(
+      /\.war-history-row-open\{grid-column:1;grid-row:1;[^}]*width:100%/,
+    )
+    expect(css).toMatch(
+      /\.war-history-row-top\{[^}]*align-items:center;[^}]*min-height:24px/,
+    )
+    expect(css).toMatch(
+      /\.war-history-row-body\{grid-column:1 \/ -1;grid-row:2;[^}]*min-width:0/,
+    )
+    expect(css).toMatch(
+      /\.war-history-row-usage\{grid-column:2;grid-row:1;[^}]*align-self:center;[^}]*justify-self:end/,
+    )
+    expect(css).not.toMatch(/\.war-history-row-usage\{position:absolute/)
+  })
+
+  it('styles arguments and diagnostics as bounded structured widget cards', () => {
+    expect(css).toMatch(
+      /\.war-history-widget-card\{[^}]*border:1px solid var\(--dsw-alias-border-l1\);[^}]*border-radius:10px/,
+    )
+    expect(css).toMatch(
+      /\.war-history-value-row\{[^}]*display:grid;[^}]*grid-template-columns:/,
+    )
+    expect(css).toMatch(
+      /\.war-history-diagnostics>summary\{[^}]*display:flex;[^}]*align-items:center/,
+    )
+    expect(css).toMatch(/\.war-history-attempt-card\{[^}]*border:1px solid/)
+  })
 
   it('uses one equal two-column facts layout with a full-row third item and no 160px cap', () => {
     expect(css).toMatch(

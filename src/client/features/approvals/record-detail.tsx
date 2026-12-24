@@ -1,4 +1,4 @@
-import { useState, type MouseEvent as ReactMouseEvent, type ReactElement } from 'react'
+import { useId, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from 'react'
 import type { HistoryRecord } from '../../../shared/history.js'
 import { historyStatusTone } from '../../domain/history.js'
 import {
@@ -24,6 +24,8 @@ import {
   rowTime,
   statusLabel,
 } from './history-format.js'
+import { ReviewDiagnosticsCard } from './diagnostics-card.js'
+import { StructuredArgumentsCard } from './structured-value.js'
 import { Timeline, hasTimelineStages } from './timeline.js'
 import { UsagePill } from './usage-pill.js'
 import { useLocaleRevision } from './use-history.js'
@@ -69,6 +71,7 @@ export function HistoryRecordCard(props: HistoryRecordCardProps): ReactElement {
   const reportedFields = reportedUsageKeys([record.usage])
   const time = rowTime(record)
   const iso = isoTime(time)
+  const bodyId = useId()
 
   function handleCardClick(event: ReactMouseEvent<HTMLDivElement>): void {
     if (event.target === event.currentTarget) {
@@ -93,6 +96,7 @@ export function HistoryRecordCard(props: HistoryRecordCardProps): ReactElement {
         type="button"
         className="war-history-row-open"
         aria-pressed={selected}
+        aria-describedby={bodyId}
         onClick={openRecord}
       >
         <span className="war-history-row-top">
@@ -102,8 +106,6 @@ export function HistoryRecordCard(props: HistoryRecordCardProps): ReactElement {
             {formatHistoryTime(time, false, locale)}
           </time>
         </span>
-        <span className="war-history-row-sub">{deciderLabel(record, locale)}</span>
-        <span className="war-history-row-summary">{summary}</span>
       </button>
       {usage.hasData ? (
         <UsagePill
@@ -118,6 +120,10 @@ export function HistoryRecordCard(props: HistoryRecordCardProps): ReactElement {
           {translate(locale, 'history.usage.notRecorded')}
         </span>
       ) : null}
+      <div className="war-history-row-body" id={bodyId}>
+        <span className="war-history-row-sub">{deciderLabel(record, locale)}</span>
+        <span className="war-history-row-summary">{summary}</span>
+      </div>
     </div>
   )
 }
@@ -516,14 +522,7 @@ export function RecordDetail(props: RecordDetailProps): ReactElement {
       <div className="war-history-rule" aria-hidden="true" />
       <section className="war-history-section" aria-label={t('history.field.arguments')}>
         {argumentsDisplay !== null ? (
-          <div className="war-history-args">
-            <div className="war-history-args-head">
-              <span className="war-history-label">{t('history.field.arguments')}</span>
-            </div>
-            <pre className="war-history-code" tabIndex={0}>
-              {argumentsDisplay}
-            </pre>
-          </div>
+          <StructuredArgumentsCard raw={argumentsDisplay} locale={locale} />
         ) : (
           <p className="war-history-muted">{t('history.field.noArguments')}</p>
         )}
@@ -531,14 +530,7 @@ export function RecordDetail(props: RecordDetailProps): ReactElement {
       {record.diagnostics !== undefined &&
       record.diagnostics !== null &&
       record.diagnostics.attempts.length > 0 ? (
-        <details className="war-history-diagnostics" data-war-diagnostics="">
-          <summary>
-            {t('history.diagnostics.summary', { count: record.diagnostics.attempts.length })}
-          </summary>
-          <pre className="war-history-code war-history-diagnostics-data" tabIndex={0}>
-            {JSON.stringify(record.diagnostics, null, 2)}
-          </pre>
-        </details>
+        <ReviewDiagnosticsCard diagnostics={record.diagnostics} locale={locale} />
       ) : null}
       <p className="war-history-record-id">
         {t('history.field.recordId')} · {record.id}

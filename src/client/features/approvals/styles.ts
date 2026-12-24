@@ -25,17 +25,18 @@ export const APPROVALS_STYLES = `
 .war-history-link{padding:2px 0;border:none;border-radius:4px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
 .war-history-link:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}
 .war-history-rows{display:flex;flex-direction:column;gap:6px;min-height:0;overflow:auto;padding:1px}
-.war-history-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:2px 10px;width:100%;box-sizing:border-box;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer}
-.war-history-row-open{grid-column:1;grid-row:1;display:flex;flex-direction:column;align-items:stretch;gap:2px;width:100%;min-width:0;box-sizing:border-box;padding:10px 11px;border:none;border-radius:9px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.war-history-row-open:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
+.war-history-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;width:100%;box-sizing:border-box;padding:10px 11px;border:1px solid var(--dsw-alias-border-l1);border-radius:9px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;cursor:pointer}
+.war-history-row-open{grid-column:1;grid-row:1;display:block;width:100%;min-width:0;box-sizing:border-box;padding:0;border:none;border-radius:4px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.war-history-row-open:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
 .war-history-row:hover,.war-history-row.is-selected{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-border-l2)}
-.war-history-row-top{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
+.war-history-row-top{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0;min-height:24px}
+.war-history-row-body{grid-column:1 / -1;grid-row:2;display:flex;flex-direction:column;gap:2px;min-width:0}
 .war-history-row-sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}
 .war-history-row-summary{display:block;margin-top:1px;color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;white-space:normal;overflow-wrap:anywhere}
-.war-history-row-usage{grid-column:2;grid-row:1;align-self:end;justify-self:end;max-width:60%;margin:4px 8px 8px 0}
-.war-history-row-usage.is-unavailable{margin:4px 8px 8px 0;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:18px;white-space:nowrap}
+.war-history-row-usage{grid-column:2;grid-row:1;align-self:center;justify-self:end;max-width:60%;margin:0}
+.war-history-row-usage.is-unavailable{margin:0;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:18px;white-space:nowrap}
 .war-history-tool{font-size:13px;font-weight:600;line-height:19px;overflow-wrap:anywhere}
-.war-history-time{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;margin-left:auto;font-variant-numeric:tabular-nums}
+.war-history-time{display:inline-flex;align-items:center;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;margin-left:auto;font-variant-numeric:tabular-nums}
 .war-history-badge{display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border-radius:10px;font-size:11px;line-height:18px;font-weight:600;white-space:nowrap;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}
 .war-history-badge.is-success{color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 12%,transparent)}
 .war-history-badge.is-error{color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent)}
@@ -131,6 +132,42 @@ export const APPROVALS_STYLES = `
 .war-history-args{display:flex;flex-direction:column;gap:6px;min-width:0}
 .war-history-args-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .war-history-code{margin:0;max-height:240px;overflow:auto;padding:10px 11px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.war-history-widget-card{min-width:0;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-base);padding:11px 12px}
+.war-history-widget-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px}
+.war-history-widget-title{margin:0;color:var(--dsw-alias-label-primary);font-size:12px;line-height:19px;font-weight:600}
+.war-history-value-list{margin:0;min-width:0}
+.war-history-value-row{display:grid;grid-template-columns:minmax(110px,min(34%,210px)) minmax(0,1fr);gap:10px;align-items:start;padding:6px 0;border-top:1px solid var(--dsw-alias-border-l1)}
+.war-history-value-row:first-child{border-top:none}
+.war-history-value-row>dt{margin:0;min-width:0;color:var(--dsw-alias-label-secondary);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:20px;font-weight:600;overflow-wrap:anywhere}
+.war-history-value-row>dd{margin:0;min-width:0;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;overflow-wrap:anywhere}
+.war-history-value-list.is-nested{margin-top:4px;padding-left:10px;border-left:2px solid var(--dsw-alias-border-l1)}
+.war-history-value-list.is-nested .war-history-value-row{grid-template-columns:minmax(64px,min(32%,150px)) minmax(0,1fr);padding:4px 0;border-top-color:color-mix(in srgb,var(--dsw-alias-border-l1) 72%,transparent)}
+.war-history-value-text{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.war-history-value-literal{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--dsw-alias-label-primary);user-select:text}
+.war-history-value-empty{color:var(--dsw-alias-label-secondary);font-size:12px;font-style:italic}
+.war-history-value-root{min-width:0}
+.war-history-raw-value{margin:0;width:100%;border:none;padding:0;background:transparent}
+.war-history-attempt-card .war-history-diagnostic-grid{margin:0}
+.war-history-diagnostic-wide{grid-column:1 / -1}
+.war-history-diagnostics{padding:0}
+.war-history-diagnostics>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;color:var(--dsw-alias-label-primary);font-size:12px;line-height:19px;font-weight:600;cursor:pointer}
+.war-history-diagnostics>summary::after{content:'▾';flex:none;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1;transition:transform .12s ease}
+.war-history-diagnostics:not([open])>summary::after{transform:rotate(-90deg)}
+.war-history-diagnostics>summary:hover{background:var(--dsw-alias-bg-layer-2);border-radius:9px}
+.war-history-diagnostics[open]>summary{border-bottom:1px solid var(--dsw-alias-border-l1);border-radius:9px 9px 0 0}
+.war-history-diagnostics-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px 12px}
+.war-history-attempt-card{min-width:0;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);padding:10px 11px}
+.war-history-attempt-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.war-history-attempt-title{color:var(--dsw-alias-label-primary);font-size:12px;line-height:19px;font-weight:600}
+.war-history-attempt-outcome{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:19px}
+.war-history-diagnostic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 14px;margin:0;min-width:0}
+.war-history-diagnostic-grid>div{min-width:0}
+.war-history-diagnostic-grid dt{margin:0;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:17px}
+.war-history-diagnostic-grid dd{margin:2px 0 0;color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.war-history-diagnostic-chips{display:flex;flex-wrap:wrap;gap:5px}
+.war-history-diagnostic-chip{display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:11px;line-height:18px}
+.war-history-diagnostic-tools{display:flex;flex-direction:column;gap:4px;min-width:0}
+.war-history-diagnostic-tool{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;line-height:18px;overflow-wrap:anywhere}
 .war-history-stages{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .war-history-stages li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 0;color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px}
 .war-history-stages time{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
@@ -148,10 +185,6 @@ export const APPROVALS_STYLES = `
 .war-history-round-value{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums}
 .war-history-round-sep{color:var(--dsw-alias-separator-primary)}
 .war-history-record-id{margin:0;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:17px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}
-.war-history-diagnostics{min-width:0;margin-top:2px}
-.war-history-diagnostics>summary{cursor:pointer;color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:600;line-height:19px}
-.war-history-diagnostics>summary:hover{color:var(--dsw-alias-label-primary)}
-.war-history-diagnostics-data{max-height:360px;margin-top:6px}
 @media (max-width:820px){
   .war-history-view{padding:14px 14px calc(var(--dsh-composer-height, 152px) + 12px)}
   .war-history-workspace{grid-template-columns:minmax(0,1fr)}
