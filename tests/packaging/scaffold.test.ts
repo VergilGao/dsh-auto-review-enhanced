@@ -40,11 +40,11 @@ const clientEntry = path.join(repoRoot, 'dist', 'client', 'index.js')
 describe('private development workspace manifest', () => {
   it('declares private workspace identity, toolchain scripts and no package-root export surface', () => {
     expect(manifest.name).toBe('@vergilgao/dsh-auto-review-enhanced')
-    expect(manifest.version).toBe('0.0.2')
+    expect(manifest.version).toBe('0.1.0')
     expect(manifest.private).toBe(true)
     expect(manifest.type).toBe('module')
     expect(manifest.license).toBe('MIT')
-    expect(manifest.engines?.dsh).toBe('>=0.3.0-rc.1 <0.4.0')
+    expect(manifest.engines?.dsh).toBe('>=0.3.0-rc.1 <0.5.0 || >=0.4.0-0 <0.5.0')
     expect(manifest.engines?.node).toBe('^24.22.3 || >=26.13.1')
     expect(manifest.repository).toEqual({
       type: 'git',
@@ -70,7 +70,9 @@ describe('private development workspace manifest', () => {
   it('declares only zod as a runtime dependency and Schemastery as a host peer', () => {
     expect(manifest.dependencies).toEqual({ zod: '4.6.6' })
     expect(manifest.optionalDependencies ?? {}).toEqual({})
-    expect(manifest.peerDependencies).toEqual({ '@deepseek-ai/schemastery': '~3.20.1' })
+    expect(manifest.peerDependencies).toEqual({
+      '@deepseek-ai/schemastery': '~3.20.1 || ~3.21.0',
+    })
     const devDependencies = manifest.devDependencies ?? {}
     for (const name of [
       'typescript',
@@ -86,7 +88,7 @@ describe('private development workspace manifest', () => {
     ]) {
       expect(devDependencies[name], `devDependencies.${name}`).toBeTruthy()
     }
-    expect(devDependencies['@deepseek-ai/schemastery']).toBe('3.20.1')
+    expect(devDependencies['@deepseek-ai/schemastery']).toBe('3.21.0')
     expect(devDependencies.react).toMatch(/^19\./)
     expect(devDependencies['react-dom']).toMatch(/^19\./)
     expect(devDependencies).not.toHaveProperty('zod')

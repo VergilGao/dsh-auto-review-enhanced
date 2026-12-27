@@ -58,7 +58,8 @@ function targetClosest(eventTarget: EventTarget | null, selector: string): boole
 /**
  * 会话内审批视图（会话顶部“审批”标签）：
  * - 左侧记录列表（筛选组 + 大小写不敏感搜索）与右侧完整详情构成两个独立滚动区域；
- * - 根节点带 data-conversation-composer-overlay 并为原生输入区预留底部空间，不遮挡输入框；
+ * - 根节点按 DSH 0.4 的 View 布局占满会话滚动区域并在输入区下方延伸，内部为输入区
+ *   预留底部空间；左右面板各自滚动，根节点不产生全局滚动条；
  * - 通过 HistoryProjectionPort 订阅当前会话快照；端口/快照缺失分别显示未就绪、不可用、空态；
  * - 目标记录 id 来自 ConversationPort.getPendingRecordId：只在对应记录存在并成功选中详情后
  *   才 consume；记录缺失时保留目标并显示“尚未找到”提示，视图卸载重挂也不会丢失目标。
@@ -368,7 +369,6 @@ export function HistoryView(props: HistoryViewProps): ReactElement {
       <StyleSheet css={APPROVALS_STYLE_SHEET} />
       <div
         className="war-history-view"
-        data-conversation-composer-overlay=""
         data-war-history-view=""
         onFocus={handleFocus}
         onBlur={handleBlur}

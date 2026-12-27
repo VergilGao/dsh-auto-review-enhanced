@@ -188,11 +188,11 @@ describe('createApprovalInvocation', () => {
     expect(rawNext).toHaveBeenCalledTimes(1)
   })
 
-  it('loads evidence through workingDirectory.ensure and prefers the synchronous event snapshot', async () => {
+  it('loads evidence through workingDirectory.ensure and prefers the asynchronous event reader', async () => {
     const { ctx, ensure } = createContext()
     const agent = createAgent()
     const events = [{ seq: 1, type: 'user/message', data: { content: 'run tests' } }]
-    agent.session.snapshotEvents.mockReturnValue(events)
+    agent.session.readEvents.mockResolvedValue(events)
     const invocation = createApprovalInvocation(ctx, createRequest(agent))
     const signal = new AbortController().signal
 
@@ -206,8 +206,8 @@ describe('createApprovalInvocation', () => {
     expect(ensure).toHaveBeenCalledTimes(1)
     expect(ensure.mock.calls[0]?.[0]).toBe(agent)
     expect(ensure.mock.calls[0]?.[1]).toBe(signal)
-    expect(agent.session.snapshotEvents).toHaveBeenCalledTimes(1)
-    expect(agent.session.readEvents).not.toHaveBeenCalled()
+    expect(agent.session.readEvents).toHaveBeenCalledTimes(1)
+    expect(agent.session.snapshotEvents).not.toHaveBeenCalled()
   })
 
   it('uses the authoritative sandbox-policy workspace root for the session', async () => {
@@ -218,7 +218,7 @@ describe('createApprovalInvocation', () => {
     const { ctx, ensure } = createContext({ sandboxPolicy: { resolve } })
     const agent = createAgent()
     const events = [{ seq: 1, type: 'user/message', data: { content: 'edit external config' } }]
-    agent.session.snapshotEvents.mockReturnValue(events)
+    agent.session.readEvents.mockResolvedValue(events)
 
     const loaded = await createApprovalInvocation(ctx, createRequest(agent)).loadEvidenceContext()
 
@@ -249,12 +249,11 @@ describe('createApprovalInvocation', () => {
     }
   })
 
-  it('falls back to readEvents when no synchronous snapshot method exists', async () => {
+  it('falls back to synchronous snapshotEvents when no asynchronous event reader exists', async () => {
     const { ctx, ensure } = createContext()
     const events = [{ seq: 2, type: 'tool/call', data: { callId: 'call-1', name: 'pwsh', arguments: '{}' } }]
-    const readEvents = vi.fn(async () => events)
     const agent = {
-      session: { id: 'session-1', readEvents },
+      session: { id: 'session-1', snapshotEvents: vi.fn(() => events) },
       options: {},
     }
     const invocation = createApprovalInvocation(ctx, createRequest(agent))
@@ -265,7 +264,7 @@ describe('createApprovalInvocation', () => {
       events,
     })
     expect(ensure).toHaveBeenCalledTimes(1)
-    expect(readEvents).toHaveBeenCalledTimes(1)
+    expect(agent.session.snapshotEvents).toHaveBeenCalledTimes(1)
   })
 
   it('throws instead of fabricating evidence when cwd, events or methods are unavailable', async () => {
@@ -279,14 +278,24 @@ describe('createApprovalInvocation', () => {
     ensure.mockResolvedValueOnce('')
     await expect(invocation.loadEvidenceContext()).rejects.toThrow()
 
-    agent.session.snapshotEvents.mockReturnValueOnce({ not: 'an array' } as unknown as unknown[])
+    agent.session.readEvents.mockResolvedValueOnce({ not: 'an array' } as unknown as unknown[])
     await expect(invocation.loadEvidenceContext()).rejects.toThrow()
 
-    agent.session.snapshotEvents.mockImplementationOnce(() => {
-      throw new Error('snapshot failed')
-    })
-    await expect(invocation.loadEvidenceContext()).rejects.toThrow('snapshot failed')
-    expect(agent.session.readEvents).not.toHaveBeenCalled()
+    agent.session.readEvents.mockRejectedValueOnce(new Error('read failed'))
+    await expect(invocation.loadEvidenceContext()).rejects.toThrow('read failed')
+    expect(agent.session.snapshotEvents).not.toHaveBeenCalled()
+
+    const snapshotOnly = {
+      session: {
+        id: 'session-1',
+        snapshotEvents: vi.fn(() => {
+          throw new Error('snapshot failed')
+        }),
+      },
+    }
+    await expect(
+      createApprovalInvocation(ctx, createRequest(snapshotOnly)).loadEvidenceContext(),
+    ).rejects.toThrow('snapshot failed')
 
     const noSessionEvents = createApprovalInvocation(
       ctx,

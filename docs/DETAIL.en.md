@@ -1,12 +1,12 @@
 # Auto review enhanced
 
-`@vergilgao/dsh-auto-review-enhanced` is a public plugin for DeepSeek Harness 0.3. It adds an independent read-only review permission preset, **Auto review (workspace)**, on top of the native workspace sandbox: ordinary workspace reads and writes stay in the sandbox, while calls that actually need human approval are decided per request by the plugin-owned read-only review model. Redacted approval records and token usage remain in local per-session storage.
+`@vergilgao/dsh-auto-review-enhanced` is a public plugin for DeepSeek Harness 0.3 and 0.4. It adds an independent read-only review permission preset, **Auto review (workspace)**, on top of the native workspace sandbox: ordinary workspace reads and writes stay in the sandbox, while calls that actually need human approval are decided per request by the plugin-owned read-only review model. Redacted approval records and token usage remain in local per-session storage.
 
 | Item | Current value |
 | --- | --- |
 | npm package | `@vergilgao/dsh-auto-review-enhanced` |
-| Version | `0.0.2` |
-| DSH compatibility | `>=0.3.0-rc.1 <0.4.0` |
+| Version | `0.1.0` |
+| DSH compatibility | `>=0.3.0-rc.1 <0.5.0 \|\| >=0.4.0-0 <0.5.0` |
 | License | MIT |
 
 ## Permissions and review flow
@@ -59,11 +59,11 @@ All fields under Settings → Auto review enhanced are native volatile configura
 ## Approval history, details, and usage
 
 - Only while the session has this plugin preset selected, the permission control shows the Approval history button on its right and the conversation shows the Approvals view at the top; switching to another permission preset hides both. When the projection is unavailable, the UI says so explicitly. The overview dialog has its close button at the top right, and the Approvals view lists the session's records with outcome filters, search, and details.
-- Overview record cards open with a click or Enter/Space. The compact overview detail shows only status, tool, decider, time, call ID when present, native approval reason, summary, failure detail, and the delegated note. Record cards and full details reuse the same usage pill when usage was reported; clicking the pill does not open a record. On each record card, the title (status, tool, time) and token usage control share one vertically centered row; the automatic approval history card in the Approvals view uses the same component and layout. The card title shows only hours and minutes for today, and the localized local date plus time for any other day.
+- Overview record cards open with a click on any non-interactive area or Enter/Space. Clicking a card switches directly to the session's Approvals tab and targets that record, skipping a single-record page. Record cards and full details reuse the same usage pill when usage was reported; clicking the pill only opens the usage breakdown and does not open a record. On each record card, the title (status, tool, time) and token usage control share one vertically centered row; the automatic approval history card in the Approvals view uses the same component and layout. The card title shows only hours and minutes for today, and the localized local date plus time for any other day.
 - Full details show elapsed time, verdict rationale, failure codes and redacted failure details, delegation reason, model route, configuration snapshot, evidence counts, pending arguments, reviewer-reported token usage and cache hit rate, and a processing timeline. Expanded per-request usage is numbered by actual model request and lists reported fields, including input, output, cache read, nonzero cache write, and reasoning tokens when reported by the provider. Complete pending arguments and review diagnostics render as card widgets rather than raw JSON dumps: arguments show readable fields with exact scalar lexemes and nested structures while preserving order, duplicate keys, and large integers; malformed arguments fall back to a safe read-only raw control. Review diagnostics remain a collapsible card and show localized per-request fields, counts, normalization steps, and tool-call summaries.
-- Compact overview and full-detail fact areas use the same layout: the first two facts are equal-width columns, and a third fact spans the next full row; the first two columns have no fixed maximum width. The overview, record list, and details scroll in their own regions. The timeline sits at the right of full details on wide screens and becomes a full row at ≤820px.
+- Full-detail facts use two equal-width columns for the first two facts, and a third fact spans the next full row; the first two columns have no fixed maximum width. The overview and the Approvals view's left and right panes scroll in their own regions. The Approvals view fills the height available above the composer without producing a tab-level scrollbar. The timeline sits at the right of full details on wide screens and becomes a full row at ≤820px.
 - Session approval totals sum only reported requests. Total tokens = uncached input + cache read + cache write + output. Cache hit rate is shown only when a reported, valid denominator exists; unreported usage is not estimated or shown as zero. Usage is known only when the provider reports it.
-- View full record switches to the Approvals view and keeps the target record ID until that detail is selected, including across view remounts. If the target record is not available yet, the UI shows a waiting note and does not select a different record.
+- Clicking an overview record card switches to the Approvals view and keeps the target record ID until that detail is selected, including across view remounts. The overview closes only after a successful switch and reports failures inline. If the target record is not available yet, the UI shows a waiting note and does not select a different record.
 
 ## Privacy and history storage
 
@@ -84,7 +84,7 @@ All fields under Settings → Auto review enhanced are native volatile configura
 
 ## Installation and development
 
-DeepSeek Harness 0.3 (`>=0.3.0-rc.1 <0.4.0`) is required. There are two installation methods:
+DeepSeek Harness 0.3 or 0.4 (`>=0.3.0-rc.1 <0.5.0 || >=0.4.0-0 <0.5.0`) is required. There are two installation methods:
 
 1. **Install from npm**: add and enable `@vergilgao/dsh-auto-review-enhanced` from DSH Plugins; the published package uses `dist/` as its package root.
 2. **Clone from GitHub and build locally**: run `git clone https://github.com/VergilGao/dsh-auto-review-enhanced.git`, `npm ci`, and `npm run build`, then add the repository's `dist/` subdirectory as a local bundle and enable it.

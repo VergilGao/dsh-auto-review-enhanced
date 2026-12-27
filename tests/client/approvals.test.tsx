@@ -23,11 +23,7 @@ import { UI_STYLES } from '../../src/client/ui/styles'
 import { ApprovalHistoryButton } from '../../src/client/features/approvals/approval-history-button'
 import { HistoryDialog } from '../../src/client/features/approvals/history-dialog'
 import { HistoryView } from '../../src/client/features/approvals/history-view'
-import {
-  CompactRecordDetail,
-  HistoryRecordCard,
-  RecordDetail,
-} from '../../src/client/features/approvals/record-detail'
+import { HistoryRecordCard, RecordDetail } from '../../src/client/features/approvals/record-detail'
 import { Timeline } from '../../src/client/features/approvals/timeline'
 import { UsagePill } from '../../src/client/features/approvals/usage-pill'
 import { APPROVALS_STYLES } from '../../src/client/features/approvals/styles'
@@ -41,7 +37,6 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'history.title': 'Approval history',
   'history.close': 'Close approval history',
   'history.back': 'Back',
-  'history.viewFull': 'View full record',
   'history.jumpFailed': 'Could not switch to the Approvals tab.',
   'history.fullTitle': 'Auto review approvals',
   'history.detailTitle': 'Approval details',
@@ -90,7 +85,6 @@ const MESSAGES: Readonly<Record<string, string>> = {
   'history.reason.reviewerDenied': 'Reviewer model denied; sent to a human for review',
   'history.reason.fallback': 'Sent to a human ({code})',
   'history.field.decider': 'Decided by',
-  'history.field.time': 'Time',
   'history.field.duration': 'Duration',
   'history.field.callId': 'Call ID',
   'history.field.requestReason': 'Native approval reason',
@@ -1099,7 +1093,7 @@ describe('HistoryDialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('opens records by click, Enter and Space and navigates back from compact detail', async () => {
+  it('switches to the Approvals view from card clicks, Enter and Space without compact detail', async () => {
     const user = userEvent.setup()
     const hp = makeHistoryProjection({
       'session-a': snapshot([
@@ -1116,12 +1110,14 @@ describe('HistoryDialog', () => {
       ]),
     })
     const locale = createFakeLocale()
+    const conv = makeConversation('session-a')
     const onClose = vi.fn()
     render(
       <HistoryDialog
         open
         sessionId="session-a"
         historyProjection={hp.port}
+        conversation={conv.port}
         locale={locale}
         onClose={onClose}
       />,
@@ -1130,14 +1126,13 @@ describe('HistoryDialog', () => {
     const cards = dialog.querySelectorAll<HTMLElement>('.war-history-row')
     expect(cards).toHaveLength(2)
     expect(dialog.querySelector('.war-history-full')).toBeNull()
+    expect(dialog.querySelector('.war-history-compact')).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Back' })).toBeNull()
+    expect(conv.calls).toEqual([])
 
-    fireEvent.click(cards[0]!)
-    expect(dialog.querySelector('.war-history-compact')).not.toBeNull()
-    expect(within(dialog).getByText('Read-only inspection is safe.')).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'View full record' })).toBeInTheDocument()
-    const back = within(dialog).getAllByRole('button', { name: 'Back' })
-    expect(back.length).toBeGreaterThan(0)
-    fireEvent.click(back[0]!)
+    fireEvent.click(cards[0]!.querySelector('.war-history-row-summary')!)
+    expect(conv.calls).toEqual([{ sessionId: 'session-a', recordId: 'allowed' }])
+    expect(onClose).toHaveBeenCalledTimes(1)
     expect(dialog.querySelector('.war-history-compact')).toBeNull()
     expect(dialog.querySelectorAll('.war-history-row')).toHaveLength(2)
 
@@ -1147,11 +1142,10 @@ describe('HistoryDialog', () => {
     expect(freshButton.contains(fresh.querySelector('.war-usage-pill'))).toBe(false)
     freshButton.focus()
     await user.keyboard('{Enter}')
-    expect(dialog.querySelector('.war-history-compact')).toHaveTextContent('bash')
-    expect(dialog.querySelector('.war-history-compact')).toHaveTextContent(
-      'Consecutive-denial protection; sent to a human',
-    )
-    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Back' })[0]!)
+    expect(conv.calls).toHaveLength(2)
+    expect(conv.calls[1]).toEqual({ sessionId: 'session-a', recordId: 'human' })
+    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(dialog.querySelector('.war-history-compact')).toBeNull()
 
     const firstAgain = dialog.querySelectorAll<HTMLElement>('.war-history-row')[0]!
     const firstButton = firstAgain.querySelector<HTMLButtonElement>('.war-history-row-open')!
@@ -1159,13 +1153,14 @@ describe('HistoryDialog', () => {
     expect(firstButton.contains(firstAgain.querySelector('.war-usage-pill'))).toBe(false)
     firstButton.focus()
     await user.keyboard(' ')
-    expect(dialog.querySelector('.war-history-compact')).toHaveTextContent('read')
-    expect(onClose).not.toHaveBeenCalled()
+    expect(conv.calls).toHaveLength(3)
+    expect(conv.calls[2]).toEqual({ sessionId: 'session-a', recordId: 'allowed' })
+    expect(onClose).toHaveBeenCalledTimes(3)
+    expect(dialog.querySelector('.war-history-compact')).toBeNull()
     expect(hp.disposed()).toBe(0)
   })
 
   it('switches to the approvals view with the target id, and reports failed jumps inline', async () => {
-    const user = userEvent.setup()
     const target = makeRecord({ id: 'target-record', toolName: 'bash' })
     const hp = makeHistoryProjection({ 'session-a': snapshot([target]) })
     const conv = makeConversation('session-a')
@@ -1182,21 +1177,21 @@ describe('HistoryDialog', () => {
       />,
     )
     const dialog = screen.getByRole('dialog', { name: 'Approval history' })
-    fireEvent.click(dialog.querySelector('.war-history-row')!)
     conv.setAllowSwitch(false)
-    await user.click(within(dialog).getByRole('button', { name: 'View full record' }))
+    fireEvent.click(dialog.querySelector('.war-history-row-summary')!)
     expect(conv.calls).toEqual([{ sessionId: 'session-a', recordId: 'target-record' }])
     expect(within(dialog).getByRole('alert')).toHaveTextContent(
       'Could not switch to the Approvals tab.',
     )
     expect(onClose).not.toHaveBeenCalled()
-    expect(dialog.querySelector('.war-history-compact')).not.toBeNull()
+    expect(dialog.querySelector('.war-history-compact')).toBeNull()
     expect(conv.pending('session-a')).toBeNull()
 
     conv.setAllowSwitch(true)
-    await user.click(within(dialog).getByRole('button', { name: 'View full record' }))
+    fireEvent.click(dialog.querySelector('.war-history-row-body')!)
     expect(conv.calls).toHaveLength(2)
     expect(onClose).toHaveBeenCalledTimes(1)
+    expect(within(dialog).queryByRole('alert')).toBeNull()
     expect(conv.pending('session-a')).toBe('target-record')
 
     const view = render(
@@ -1266,7 +1261,6 @@ describe('HistoryDialog', () => {
     expect(header).toHaveClass('war-modal-head')
     expect(header?.firstElementChild).toBe(title)
     expect(header?.lastElementChild).toBe(close)
-    expect(close.closest('.war-history-dialog-toolbar')).toBeNull()
     expect(within(dialog).getByText('No approval records yet')).toBeInTheDocument()
     expect(within(dialog).queryByText(/Only calls that actually require approval/)).toBeNull()
   })
@@ -1277,6 +1271,7 @@ describe('HistoryDialog', () => {
       'session-a': snapshot([makeRecord({ id: 'with-usage', usage: RICH_USAGE })]),
     })
     const locale = createFakeLocale()
+    const onClose = vi.fn()
     render(
       <HistoryDialog
         open
@@ -1284,7 +1279,7 @@ describe('HistoryDialog', () => {
         historyProjection={hp.port}
         locale={locale}
         ui={makeUi()}
-        onClose={() => {}}
+        onClose={onClose}
       />,
     )
     const dialog = screen.getByRole('dialog', { name: 'Approval history' })
@@ -1296,6 +1291,8 @@ describe('HistoryDialog', () => {
     expect(dialog.querySelector('.war-history-compact')).toBeNull()
     expect(dialog.querySelector('.war-history-row')).not.toHaveAttribute('role')
     expect(dialog.querySelector('.war-history-row-open')).toHaveAttribute('aria-pressed', 'false')
+    expect(onClose).not.toHaveBeenCalled()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
 
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'Token usage' })).toBeNull()
@@ -1310,6 +1307,8 @@ describe('HistoryDialog', () => {
     expect(screen.queryByRole('dialog', { name: 'Token usage' })).toBeNull()
     expect(screen.getByRole('dialog', { name: 'Approval history' })).toBe(dialog)
     expect(dialog.querySelector('.war-history-compact')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(within(dialog).queryByRole('alert')).toBeNull()
   })
 
   it('consumes Escape for an open usage popover at the UI layer before Dialog, even when focus is elsewhere', async () => {
@@ -2034,24 +2033,6 @@ describe('RecordDetail', () => {
     expect(container).not.toHaveTextContent('(consecutive-denials)')
   })
 
-  it('renders the compact overview detail with the shared facts layout class', () => {
-    const locale = createFakeLocale()
-    const record = makeRecord()
-    const { container } = render(<CompactRecordDetail record={record} locale={locale} />)
-    const compact = container.querySelector('.war-history-compact')!
-    const facts = compact.querySelector('dl.war-history-facts')!
-    expect(facts.className).toBe('war-history-facts')
-    expect(facts.children).toHaveLength(3)
-    expect(facts.children[0]).toHaveTextContent('Decided by')
-    expect(facts.children[1]).toHaveTextContent('Time')
-    expect(facts.children[2]).toHaveTextContent('Call ID')
-    expect(compact).toHaveTextContent('Read-only inspection is safe.')
-
-    const withoutCallId = makeRecord({ callId: null })
-    const second = render(<CompactRecordDetail record={withoutCallId} locale={locale} />)
-    expect(second.container.querySelector('dl.war-history-facts')?.children).toHaveLength(2)
-  })
-
   it('renders only recorded timeline stages and omits invalid timestamps', () => {
     const locale = createFakeLocale()
     const times: HistoryTimes = { requestedAt: T0, delegatedAt: T0 + 500, finishedAt: Number.NaN }
@@ -2140,7 +2121,7 @@ describe('approvals layout and CSS contract', () => {
     )
     expect(css).toMatch(/\.war-history-facts>div:nth-child\(3\)\{grid-column:1 \/ -1\}/)
     expect(APPROVALS_STYLES).not.toContain('160px')
-    expect(css).not.toMatch(/\.war-history-compact \.war-history-facts\{[^}]*grid-template-columns/)
+    expect(css).not.toContain('.war-history-compact')
     expect(css).not.toMatch(/\.war-history-full \.war-history-facts\{[^}]*grid-template-columns/)
   })
 
@@ -2173,9 +2154,14 @@ describe('approvals layout and CSS contract', () => {
     expect(narrow).toMatch(/\.war-history-workspace\{grid-template-columns:minmax\(0,1fr\)\}/)
   })
 
-  it('keeps list and detail independently scrollable and reserves composer space', () => {
-    expect(css).toMatch(/\.war-history-view\{[^}]*overflow:hidden/)
+  it('fills the conversation scrollport under DSH 0.4 and keeps only panes scrollable', () => {
+    expect(css).toMatch(
+      /\.war-history-view\{[^}]*z-index:1;[^}]*flex:1 1 0;[^}]*margin-block:1px calc\(-1 \* var\(--dsh-composer-height, 152px\)\);[^}]*overflow:hidden/,
+    )
     expect(css).toMatch(/\.war-history-view\{[^}]*padding:[^;}]*calc\(var\(--dsh-composer-height, 152px\) \+ 16px\)/)
+    expect(css).not.toMatch(/\.war-history-view\{[^}]*(?:height|max-height):100%/)
+    expect(css).not.toMatch(/\.war-history-view\{[^}]*overflow:(?:auto|scroll)/)
+    expect(css).not.toContain('data-conversation-composer-overlay')
     expect(css).toMatch(/\.war-history-pane-detail\{[^}]*overflow:auto/)
     expect(css).toMatch(/\.war-history-rows\{[^}]*overflow:auto/)
     expect(css).toMatch(/\.war-history-workspace\{[^}]*grid-template-columns:minmax\(260px,0\.85fr\) minmax\(0,1\.4fr\)/)
@@ -2246,7 +2232,7 @@ describe('approvals layout and CSS contract', () => {
     }
   })
 
-  it('emits the scoped styles from the view and applies the same facts class in view and dialog', async () => {
+  it('emits scoped styles from the view and directly leaves the dialog without compact details', async () => {
     const user = userEvent.setup()
     const hp = makeHistoryProjection({ 'session-a': snapshot([makeRecord()]) })
     const locale = createFakeLocale()
@@ -2254,7 +2240,7 @@ describe('approvals layout and CSS contract', () => {
       <HistoryView sessionId="session-a" historyProjection={hp.port} locale={locale} />,
     )
     const root = view.container.querySelector('.war-history-view')!
-    expect(root).toHaveAttribute('data-conversation-composer-overlay')
+    expect(root).not.toHaveAttribute('data-conversation-composer-overlay')
     expect(view.container.querySelector('style[data-war-style]')?.textContent).toContain(
       '.war-history-facts',
     )
@@ -2262,19 +2248,22 @@ describe('approvals layout and CSS contract', () => {
     const fullFacts = view.container.querySelector('.war-history-full .war-history-facts')!
     expect(fullFacts.className).toBe('war-history-facts')
 
-    const dialogRender = render(
+    const conv = makeConversation('session-a')
+    const onClose = vi.fn()
+    render(
       <HistoryDialog
         open
         sessionId="session-a"
         historyProjection={hp.port}
+        conversation={conv.port}
         locale={locale}
-        onClose={() => {}}
+        onClose={onClose}
       />,
     )
     const dialog = screen.getByRole('dialog', { name: 'Approval history' })
-    fireEvent.click(dialog.querySelector('.war-history-row')!)
-    const compactFacts = dialog.querySelector('.war-history-compact .war-history-facts')!
-    expect(compactFacts.className).toBe(fullFacts.className)
-    expect(dialogRender.container).toBeTruthy()
+    await user.click(dialog.querySelector('.war-history-row-body')!)
+    expect(dialog.querySelector('.war-history-compact')).toBeNull()
+    expect(conv.calls).toEqual([{ sessionId: 'session-a', recordId: 'r1' }])
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

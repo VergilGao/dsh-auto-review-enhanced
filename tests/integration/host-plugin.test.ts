@@ -1011,10 +1011,10 @@ describe('host approval boundary and feedback', () => {
       failureCode: 'EVIDENCE_UNAVAILABLE',
     })
 
-    // 事件快照抛错同样属于证据不可用：即使 failurePolicy=deny 也只能转人工。
+    // 异步事件读取抛错同样属于证据不可用：即使 failurePolicy=deny 也只能转人工。
     harness.ensure.mockImplementation(async () => '/workspace/demo')
-    harness.session.snapshotEvents = () => {
-      throw new Error('event snapshot unavailable')
+    harness.session.readEvents = async () => {
+      throw new Error('event reader unavailable')
     }
     harness.streams.push(verdictStream('allow', 'Must not be used after a snapshot failure.'))
     const snapshotFailure = await requestApproval(

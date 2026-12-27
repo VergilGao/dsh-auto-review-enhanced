@@ -127,7 +127,9 @@ describe('dist release and local bundle directory', () => {
     expect(bundleManifest.scripts).toBeUndefined()
     expect(bundleManifest.dependencies).toEqual({ zod: '4.6.6' })
     expect(bundleManifest.optionalDependencies).toBeUndefined()
-    expect(bundleManifest.peerDependencies).toEqual({ '@deepseek-ai/schemastery': '~3.20.1' })
+    expect(bundleManifest.peerDependencies).toEqual({
+      '@deepseek-ai/schemastery': '~3.20.1 || ~3.21.0',
+    })
     expect(bundleManifest.devDependencies).toBeUndefined()
   })
 

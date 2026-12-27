@@ -13,7 +13,6 @@ import { translate } from '../../ui/translate.js'
 import {
   deciderLabel,
   delegationText,
-  detailTime,
   durationLabel,
   failureCodeText,
   failureDetailText,
@@ -39,14 +38,15 @@ export interface HistoryRecordCardProps {
 }
 
 /** 不依赖全局 DOM 构造器判断事件目标是否位于交互控件内（按形状读取 closest）。 */
-function isWithinInteractive(eventTarget: EventTarget | null): boolean {
+function isWithinInteractive(eventTarget: EventTarget | null, card: HTMLElement): boolean {
   if (eventTarget === null || typeof eventTarget !== 'object') return false
   const candidate = eventTarget as { closest?: (selector: string) => unknown }
   if (typeof candidate.closest !== 'function') return false
   try {
-    return (
-      candidate.closest('button, [role="dialog"], a, input, select, textarea') !== null
-    )
+    if (candidate.closest('button, a, input, select, textarea') !== null) return true
+    const dialog = candidate.closest('[role="dialog"]')
+    // 卡片自身位于审批历史弹窗内；目标落在更内层弹层（如用量明细）时视为交互区域。
+    return dialog !== null && dialog !== card.closest('[role="dialog"]')
   } catch {
     return true
   }
@@ -78,7 +78,7 @@ export function HistoryRecordCard(props: HistoryRecordCardProps): ReactElement {
       onSelect(record.id)
       return
     }
-    if (!isWithinInteractive(event.target)) onSelect(record.id)
+    if (!isWithinInteractive(event.target, event.currentTarget)) onSelect(record.id)
   }
 
   function openRecord(event: ReactMouseEvent<HTMLButtonElement>): void {
@@ -124,70 +124,6 @@ export function HistoryRecordCard(props: HistoryRecordCardProps): ReactElement {
         <span className="war-history-row-sub">{deciderLabel(record, locale)}</span>
         <span className="war-history-row-summary">{summary}</span>
       </div>
-    </div>
-  )
-}
-
-export interface CompactRecordDetailProps {
-  readonly record: HistoryRecord
-  readonly locale?: LocalePort | undefined
-  readonly ui?: UiPort | undefined
-}
-
-/**
- * 弹窗概览内的紧凑详情：与完整详情使用同一个 war-history-facts 布局类；
- * 只显示决定者/时间/调用 ID、审批原因、摘要、失败详情与转人工说明。
- */
-export function CompactRecordDetail(props: CompactRecordDetailProps): ReactElement {
-  const { record } = props
-  const services = useClientServices()
-  const locale = props.locale ?? services?.locale
-  useLocaleRevision(locale)
-
-  const tone = historyStatusTone(record)
-  const summary = recordSummary(record, locale)
-  const failureDetail = failureDetailText(record.failureDetail, locale)
-  const time = detailTime(record)
-
-  return (
-    <div className="war-history-compact" data-war-record-id={record.id}>
-      <div className="war-history-detail-head">
-        <span className={`war-history-badge is-${tone}`}>{statusLabel(record, locale)}</span>
-        <span className="war-history-tool">{record.toolName || '—'}</span>
-      </div>
-      <dl className="war-history-facts" data-war-facts="compact">
-        <div>
-          <dt>{translate(locale, 'history.field.decider')}</dt>
-          <dd>{deciderLabel(record, locale)}</dd>
-        </div>
-        <div>
-          <dt>{translate(locale, 'history.field.time')}</dt>
-          <dd>
-            <time dateTime={isoTime(time)}>{formatHistoryTime(time, true, locale)}</time>
-          </dd>
-        </div>
-        {typeof record.callId === 'string' && record.callId.length > 0 ? (
-          <div>
-            <dt>{translate(locale, 'history.field.callId')}</dt>
-            <dd className="war-history-mono">{record.callId}</dd>
-          </div>
-        ) : null}
-      </dl>
-      {typeof record.approvalReason === 'string' && record.approvalReason.length > 0 ? (
-        <p className="war-history-quote">
-          <strong>{translate(locale, 'history.field.requestReason')}</strong>{' '}
-          {record.approvalReason}
-        </p>
-      ) : null}
-      {summary.length > 0 ? (
-        <p className={`war-history-summary is-${tone}`}>{summary}</p>
-      ) : null}
-      {failureDetail !== null ? (
-        <p className="war-history-muted war-history-failure-detail">{failureDetail}</p>
-      ) : null}
-      {record.status === 'delegated' ? (
-        <p className="war-history-muted">{translate(locale, 'history.delegatedNote')}</p>
-      ) : null}
     </div>
   )
 }

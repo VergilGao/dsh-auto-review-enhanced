@@ -15,10 +15,9 @@ export const APPROVALS_STYLES = `
 .war-history-dialog:focus{outline:none}
 .war-history-dialog .war-modal-head{flex:0 0 auto;margin-bottom:8px}
 .war-history-dialog .war-modal-head .war-modal-title{margin:0}
-.war-history-dialog-toolbar{display:flex;align-items:center;gap:12px;flex:0 0 auto;margin-bottom:6px;min-height:24px}
 .war-history-dialog-body{min-height:0;flex:1 1 auto;overflow:auto;padding:1px}
 .war-history-dialog .war-modal-actions{flex:0 0 auto;margin-top:14px}
-.war-history-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto}
+.war-history-jump-error{margin:0 0 8px;padding:0 2px}
 .war-icon-button{flex:0 0 auto;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:none;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:20px;line-height:20px;cursor:pointer}
 .war-icon-button:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .war-icon-button:focus-visible,.war-history-link:focus-visible,.war-history-row-open:focus-visible,.war-history-filter:focus-visible,.war-history-search:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
@@ -41,8 +40,6 @@ export const APPROVALS_STYLES = `
 .war-history-badge.is-success{color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 12%,transparent)}
 .war-history-badge.is-error{color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent)}
 .war-history-badge.is-warn{color:var(--dsw-alias-state-warn-primary);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 12%,transparent)}
-.war-history-compact{display:flex;flex-direction:column;gap:10px;overflow:auto;min-height:0}
-.war-history-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .war-history-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:0;min-width:0}
 .war-history-facts>div{min-width:0}
 .war-history-facts>div:nth-child(3){grid-column:1 / -1}
@@ -57,7 +54,7 @@ export const APPROVALS_STYLES = `
 .war-history-empty,.war-history-view-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;min-height:130px;padding:22px 16px;border:1px dashed var(--dsw-alias-border-l2);border-radius:12px;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:21px}
 .war-history-empty p{margin:0}
 .war-history-empty strong{color:var(--dsw-alias-label-primary);font-size:14px}
-.war-history-view{display:flex;flex-direction:column;gap:14px;box-sizing:border-box;width:100%;height:100%;max-height:100%;min-width:0;min-height:0;overflow:hidden;padding:20px 22px calc(var(--dsh-composer-height, 152px) + 16px);color:var(--dsw-alias-label-primary);font:inherit}
+.war-history-view{z-index:1;display:flex;flex-direction:column;gap:14px;flex:1 1 0;box-sizing:border-box;width:100%;min-width:0;min-height:0;margin-block:1px calc(-1 * var(--dsh-composer-height, 152px));overflow:hidden;padding:20px 22px calc(var(--dsh-composer-height, 152px) + 16px);color:var(--dsw-alias-label-primary);font:inherit}
 .war-history-view *{box-sizing:border-box}
 .war-history-view-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 18px;flex:0 0 auto;min-width:0}
 .war-history-view-heading{min-width:0}

@@ -254,12 +254,52 @@ describe('DSH model catalog and route helpers', () => {
     expect(failure.message).not.toContain('secret')
   })
 
-  it('resolves all three follow fields from agent.options without defaults', () => {
+  it('resolves follow fields from agent.options when the current-model interface is absent', () => {
     expect(resolveFollowRoute(AGENT)).toEqual({
       provider: 'agent-provider',
       model: 'agent-model',
       reasoningEffort: 'agent-effort',
     })
+  })
+
+  it('prefers the live session model selection over initial agent.options', () => {
+    const current = vi.fn(() => ({
+      provider: 'selected-provider',
+      model: 'selected-model',
+      reasoningEffort: 'selected-effort',
+    }))
+    const agent = { options: { ...AGENT.options }, model: { current } }
+    expect(resolveFollowRoute(agent)).toEqual({
+      provider: 'selected-provider',
+      model: 'selected-model',
+      reasoningEffort: 'selected-effort',
+    })
+    expect(current).toHaveBeenCalledTimes(1)
+    expect(resolveFollowRoute({ options: { ...AGENT.options }, model: {} })).toEqual({
+      provider: 'agent-provider',
+      model: 'agent-model',
+      reasoningEffort: 'agent-effort',
+    })
+  })
+
+  it('fails closed when the live model selection is absent, malformed or throws', () => {
+    const empty = { provider: '', model: '', reasoningEffort: '' }
+    expect(resolveFollowRoute({ options: AGENT.options, model: { current: () => undefined } })).toEqual(empty)
+    expect(resolveFollowRoute({ options: AGENT.options, model: { current: () => ({ provider: 'p', model: 7 }) } })).toEqual({
+      provider: 'p',
+      model: '',
+      reasoningEffort: '',
+    })
+    expect(
+      resolveFollowRoute({
+        options: AGENT.options,
+        model: {
+          current() {
+            throw new Error('secret model selection failure')
+          },
+        },
+      }),
+    ).toEqual(empty)
   })
 
   it.each([

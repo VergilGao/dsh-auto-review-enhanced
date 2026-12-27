@@ -16,6 +16,8 @@ export interface DshReviewerContext {
 
 export interface DshReviewerAgent {
   readonly options?: unknown
+  /** DSH 0.4 的会话级模型选择接口，提供 `current()`。 */
+  readonly model?: unknown
   readonly session?: unknown
 }
 
@@ -114,17 +116,31 @@ function routeField(target: unknown, key: string): string {
   return typeof value === 'string' ? value : ''
 }
 
+/** 把宿主当前模型选择收窄为路由；每个字段缺失或不是字符串时即为空。 */
+function routeFields(value: unknown): ReviewerRoute {
+  return {
+    provider: routeField(value, 'provider'),
+    model: routeField(value, 'model'),
+    reasoningEffort: routeField(value, 'reasoningEffort'),
+  }
+}
+
 /**
- * 跟随模式只读取当前 agent.options 的三个路由字段。
- * 每个字段缺失或不是字符串时即为空，绝不回退到已保存的独立路由或硬编码默认值。
+ * 跟随模式读取宿主当前会话的权威模型选择：DSH 0.4 的 agent.model.current()
+ * 优先于初始 options，并包含会话内后续切换；没有该接口时读取 agent.options。
+ * 当前选择查询失败或返回不完整时不回退已保存的独立路由或硬编码默认值。
  */
 export function resolveFollowRoute(agent: DshReviewerAgent | null | undefined): ReviewerRoute {
-  const options = readField(agent, 'options')
-  return {
-    provider: routeField(options, 'provider'),
-    model: routeField(options, 'model'),
-    reasoningEffort: routeField(options, 'reasoningEffort'),
+  const model = readField(agent, 'model')
+  const current = methodOf(model, 'current')
+  if (current !== undefined) {
+    try {
+      return routeFields(Reflect.apply(current, model, []))
+    } catch {
+      return routeFields(undefined)
+    }
   }
+  return routeFields(readField(agent, 'options'))
 }
 
 /**

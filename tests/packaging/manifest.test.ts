@@ -84,7 +84,7 @@ const metaTexts = (['en', 'zh'] as const).map((language) => {
 describe('private development workspace manifest', () => {
   it('stores source metadata and scripts without exposing a DSH or npm package surface', () => {
     expect(workspace.name).toBe('@vergilgao/dsh-auto-review-enhanced')
-    expect(workspace.version).toBe('0.0.2')
+    expect(workspace.version).toBe('0.1.0')
     expect(workspace.private).toBe(true)
     expect(workspace.type).toBe('module')
     expect(workspace.license).toBe('MIT')
@@ -97,7 +97,7 @@ describe('private development workspace manifest', () => {
     expect(workspace.bugs).toEqual({
       url: 'https://github.com/VergilGao/dsh-auto-review-enhanced/issues',
     })
-    expect(workspace.engines?.dsh).toBe('>=0.3.0-rc.1 <0.4.0')
+    expect(workspace.engines?.dsh).toBe('>=0.3.0-rc.1 <0.5.0 || >=0.4.0-0 <0.5.0')
     expect(workspace.engines?.node).toBe('^24.22.3 || >=26.13.1')
     expect(workspace.exports).toBeUndefined()
     expect(workspace.files).toBeUndefined()
@@ -105,8 +105,10 @@ describe('private development workspace manifest', () => {
     expect(workspace.dsh).toBeUndefined()
     expect(workspace.dependencies).toEqual({ zod: '4.6.6' })
     expect(workspace.optionalDependencies ?? {}).toEqual({})
-    expect(workspace.peerDependencies).toEqual({ '@deepseek-ai/schemastery': '~3.20.1' })
-    expect(workspace.devDependencies?.['@deepseek-ai/schemastery']).toBe('3.20.1')
+    expect(workspace.peerDependencies).toEqual({
+      '@deepseek-ai/schemastery': '~3.20.1 || ~3.21.0',
+    })
+    expect(workspace.devDependencies?.['@deepseek-ai/schemastery']).toBe('3.21.0')
 
     for (const script of ['typecheck', 'lint', 'test', 'build', 'check', 'pack:check']) {
       expect(workspace.scripts?.[script], `scripts.${script}`).toBeTruthy()
@@ -142,7 +144,7 @@ describe('dist release manifest', () => {
     expect(bundle.keywords).toEqual(workspace.keywords)
     expect(bundle.engines).toEqual({
       node: '>=22.12.0',
-      dsh: '>=0.3.0-rc.1 <0.4.0',
+      dsh: '>=0.3.0-rc.1 <0.5.0 || >=0.4.0-0 <0.5.0',
     })
     expect(bundle.publishConfig).toEqual({ access: 'public', provenance: true })
     expect(bundle.dsh).toEqual({
@@ -184,7 +186,9 @@ describe('dist release manifest', () => {
     expect(bundle.scripts).toBeUndefined()
     expect(bundle.dependencies).toEqual({ zod: '4.6.6' })
     expect(bundle.optionalDependencies).toBeUndefined()
-    expect(bundle.peerDependencies).toEqual({ '@deepseek-ai/schemastery': '~3.20.1' })
+    expect(bundle.peerDependencies).toEqual({
+      '@deepseek-ai/schemastery': '~3.20.1 || ~3.21.0',
+    })
     expect(bundle.devDependencies).toBeUndefined()
   })
 
@@ -325,8 +329,8 @@ describe('user-facing documentation', () => {
     for (const heading of requiredHeadings) expect(readme, heading).toContain(heading)
     for (const phrase of [
       PACKAGE_NAME,
-      '0.0.2',
-      '>=0.3.0-rc.1 <0.4.0',
+      '0.1.0',
+      '>=0.3.0-rc.1 <0.5.0 || >=0.4.0-0 <0.5.0',
       'MIT',
       'workspace-write',
       '实际需要审批',
@@ -443,19 +447,19 @@ describe('user-facing documentation', () => {
     expect(detailEnglish).not.toContain('Lowering the limit permanently removes older records')
   })
 
-  it('distinguishes compact fields from full details and clears denials only after a persisted allow', () => {
+  it('opens whole overview cards directly in Approvals and clears denials only after a persisted allow', () => {
     for (const text of [readme, detail]) {
       expect(text).not.toContain('概览和完整详情都能查看')
       expect(text).toContain('只有审查模型的允许成功成为 `allowed-once` 后才清除计数')
       expect(text).not.toContain('审查模型允许或窗口过期会清除计数')
       expect(text).not.toContain('审查模型给出允许，或窗口过期，会清除计数')
     }
-    expect(readme).toContain('紧凑详情显示状态、工具名、决定者、时间')
+    expect(readme).toContain('点击弹窗概览中的记录卡任意非交互区域')
     expect(detail).toContain(
-      '概览的紧凑详情只显示状态、工具、决定者、时间、调用 ID（存在时）、原生审批原因、摘要、失败详情与转人工说明',
+      '点击卡片直接切换到会话的「审批」选项卡并定位该记录，跳过单条详情页',
     )
     expect(detailEnglish).toContain(
-      'The compact overview detail shows only status, tool, decider, time, call ID when present, native approval reason, summary, failure detail, and the delegated note.',
+      "Clicking a card switches directly to the session's Approvals tab and targets that record, skipping a single-record page.",
     )
     expect(detailEnglish).toContain(
       "The counter clears only after the reviewer's allow successfully becomes `allowed-once`",

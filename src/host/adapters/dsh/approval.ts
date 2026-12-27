@@ -173,13 +173,14 @@ export function createApprovalInvocation(
         workspaceRoot = root
       }
 
-      const snapshotEvents = methodOf(rawSession, 'snapshotEvents')
       const readEvents = methodOf(rawSession, 'readEvents')
+      const snapshotEvents = methodOf(rawSession, 'snapshotEvents')
       let events: unknown
-      if (snapshotEvents !== undefined) {
-        events = Reflect.apply(snapshotEvents, rawSession, [])
-      } else if (readEvents !== undefined) {
+      // DSH 0.4 将同步事件快照标记为弃用；优先使用异步只读接口，保留旧宿主回退。
+      if (readEvents !== undefined) {
         events = await Reflect.apply(readEvents, rawSession, [])
+      } else if (snapshotEvents !== undefined) {
+        events = Reflect.apply(snapshotEvents, rawSession, [])
       } else {
         throw new ReviewFailure(
           'EVIDENCE_UNAVAILABLE',
